@@ -1,0 +1,175 @@
+{
+  "task": "Create a memory matching card game. The home screen should display the game title, brief instructions, the current move count, elapsed time, and matching progress. The board should contain a 4×4 grid of cards with 8 matching pairs. At the start of each new game, shuffle the cards randomly and display them face down. When the player selects two cards, reveal them and check whether they match. Matching cards should remain face up and be marked as matched. Non-matching cards should remain visible briefly before automatically flipping back face down; no other cards can be revealed during this waiting period. Each pair of cards revealed counts as one move. When all pairs have been matched, display a victory message, the total moves and elapsed time for the game, and a restart button. The player should be able to restart at any time during the game. Starting a new game should reset the timer and move count and reshuffle the cards.",
+  "backend": "openhands",
+  "responses": 1,
+  "modelCalls": [
+    {
+      "requestId": "model-request-1",
+      "startedAt": 754,
+      "endedAt": 20010,
+      "durationMs": 19254,
+      "status": "success",
+      "timingSource": "recorded",
+      "requestConfig": {
+        "model": "openai/gemini-4-hydrogen",
+        "max_tokens": 32000,
+        "stream": true,
+        "reasoning_effort": "medium"
+      },
+      "availableTools": [
+        {
+          "name": "terminal",
+          "description": "Execute a shell command in the terminal within a persistent shell session.\n\n\n### Command Execution\n* One command at a time: You can only execute one shell command at a time.\n  If you need to run multiple commands sequentially, use `&&` or `;`.\n* Persistent session: Environment variables, virtual environments, and\n  working directory changes persist across commands.\n* Soft timeout: Commands pause for confirmation after 10 seconds without\n  new output unless you provide a longer `timeout`.\n* Shell options: Do NOT use `set -e`, `set -eu`, or `set -euo pipefail`.\n  The runtime may not support them reliably.\n\n### Long-running Commands\n* For commands that may run indefinitely, run them in the background and\n  redirect output to a file, e.g. `python3 app.py > server.log 2>&1 &`.\n* For long-running commands, set the `timeout` parameter accordingly.\n* If a command returns exit code `-1`, it hit the soft timeout and is\n  still running. With `is_input=true`, you can:\n  - Send empty `command` to retrieve additional logs\n  - Send text to STDIN of the running process\n  - Send control commands like `C-c`, `C-d`, or `C-z`\n  - Send navigation keys like `UP`, `DOWN`, `LEFT`, `RIGHT`, `TAB`,\n    `ESC`, `BS`, `HOME`, `END`, `PGUP`, and `PGDN`\n  - Send any `C-<letter>` Ctrl sequence such as `C-a`, `C-e`, or `C-l`\n\n### Best Practices\n* Verify a parent directory exists before creating files or directories.\n* Prefer absolute paths and avoid excessive use of `cd`.\n\n### Output Handling\n* Large output may be truncated before being returned.\n\n### Terminal Reset\n* Set `reset=true` to create a fresh terminal session if the current one\n  becomes unresponsive.\n* Resetting the terminal clears environment variables, working directory\n  changes, and running processes."
+        },
+        {
+          "name": "file_editor",
+          "description": "Custom editing tool for viewing, creating and editing files in plain-text format\n* State is persistent across command calls and discussions with the user\n* If `path` is a text file, `view` displays the result of applying `cat -n`. If `path` is a directory, `view` lists non-hidden files and directories up to 2 levels deep\n* The `create` command cannot be used if the specified `path` already exists as a file\n* If a `command` generates a long output, it will be truncated and marked with `<response clipped>`\n* The `undo_edit` command will revert the last edit made to the file at `path`\n* This tool can be used for creating and editing files in plain-text format.\n\n\nBefore using this tool:\n1. Use the view tool to understand the file's contents and context\n2. Verify the directory path is correct (only applicable when creating new files):\n   - Use the view tool to verify the parent directory exists and is the correct location\n\nWhen making edits:\n   - Ensure the edit results in idiomatic, correct code\n   - Do not leave the code in a broken state\n   - Always use absolute file paths (starting with /)\n\nCRITICAL REQUIREMENTS FOR USING THIS TOOL:\n\n1. EXACT MATCHING: The `old_str` parameter must match EXACTLY one or more consecutive lines from the file, including all whitespace and indentation. The tool will fail if `old_str` matches multiple locations or doesn't match exactly with the file content.\n\n2. UNIQUENESS: The `old_str` must uniquely identify a single instance in the file:\n   - Include sufficient context before and after the change point (3-5 lines recommended)\n   - If not unique, the replacement will not be performed\n\n3. REPLACEMENT: The `new_str` parameter should contain the edited lines that replace the `old_str`. Both strings must be different.\n\nRemember: when making multiple file edits in a row to the same file, you should prefer to send all edits in a single message with multiple calls to this tool, rather than multiple messages with a single call each.\n\n\nYour current working directory is: /opt/bench/workspace\nWhen exploring project structure, start with this directory instead of the root filesystem."
+        },
+        {
+          "name": "browser_navigate",
+          "description": "Navigate to a URL in the browser.\n\nThis tool allows you to navigate to any web page. You can optionally open the URL in a new tab.\n\nParameters:\n- url: The URL to navigate to (required)\n- new_tab: Whether to open in a new tab (optional, default: False)\n\nExamples:\n- Navigate to Google: url=\"https://www.google.com\"\n- Open GitHub in new tab: url=\"https://github.com\", new_tab=True"
+        },
+        {
+          "name": "browser_click",
+          "description": "Click an element on the page by its index.\n\nUse this tool to click on interactive elements like buttons, links, or form controls. \nThe index comes from the browser_get_state tool output.\n\nParameters:\n- index: The index of the element to click (from browser_get_state)\n- new_tab: Whether to open any resulting navigation in a new tab (optional)\n\nImportant: Only use indices that appear in your current browser_get_state output."
+        },
+        {
+          "name": "browser_get_state",
+          "description": "Get the current state of the page including all interactive elements.\n\nThis tool returns the current page content with numbered interactive elements that you can \nclick or type into. Use this frequently to understand what's available on the page.\n\nParameters:\n- include_screenshot: Whether to include a screenshot (optional, default: False)"
+        },
+        {
+          "name": "browser_get_content",
+          "description": "Extract the main content of the current page in clean markdown format. It has been filtered to remove noise and advertising content.\n\nIf the content was truncated and you need more information, use start_from_char parameter to continue from where truncation occurred."
+        },
+        {
+          "name": "browser_type",
+          "description": "Type text into an input field.\n\nUse this tool to enter text into form fields, search boxes, or other text input elements.\nThe index comes from the browser_get_state tool output.\n\nParameters:\n- index: The index of the input element (from browser_get_state)\n- text: The text to type\n\nImportant: Only use indices that appear in your current browser_get_state output."
+        },
+        {
+          "name": "browser_scroll",
+          "description": "Scroll the page up or down.\n\nUse this tool to scroll through page content when elements are not visible or when you need\nto see more content.\n\nParameters:\n- direction: Direction to scroll - \"up\" or \"down\" (optional, default: \"down\")"
+        },
+        {
+          "name": "browser_go_back",
+          "description": "Go back to the previous page in browser history.\n\nUse this tool to navigate back to the previously visited page, similar to clicking the \nbrowser's back button."
+        },
+        {
+          "name": "browser_list_tabs",
+          "description": "List all open browser tabs.\n\nThis tool shows all currently open tabs with their IDs, titles, and URLs. Use the tab IDs\nwith browser_switch_tab or browser_close_tab."
+        },
+        {
+          "name": "browser_switch_tab",
+          "description": "Switch to a different browser tab.\n\nUse this tool to switch between open tabs. Get the tab_id from browser_list_tabs.\n\nParameters:\n- tab_id: 4 Character Tab ID of the tab to switch to"
+        },
+        {
+          "name": "browser_close_tab",
+          "description": "Close a specific browser tab.\n\nUse this tool to close tabs you no longer need. Get the tab_id from browser_list_tabs.\n\nParameters:\n- tab_id: 4 Character Tab ID of the tab to close"
+        },
+        {
+          "name": "browser_get_storage",
+          "description": "Get browser storage data including cookies,\nlocal storage, and session storage.\n\nThis tool extracts all cookies and storage data from the current browser session.\nUseful for debugging, session management, or extracting authentication tokens."
+        },
+        {
+          "name": "browser_set_storage",
+          "description": "Set browser storage data including cookies,\nlocal storage, and session storage.\n\nThis tool allows you to restore or set the browser's storage state. You can use the\noutput from browser_get_storage to restore a previous session.\n\nParameters:\n- storage_state: A dictionary containing 'cookies' and 'origins'.\n  - cookies: List of cookie objects\n  - origins: List of origin objects containing 'localStorage' and 'sessionStorage'"
+        },
+        {
+          "name": "browser_start_recording",
+          "description": "Start recording the browser session.\n\nThis tool starts recording all browser interactions using rrweb. The recording\ncaptures DOM mutations, mouse movements, clicks, scrolls, and other user interactions.\n\nOutput Location: .agent_tmp/browser_observations/recording-<timestamp>/\nFormat: Recording events are saved as numbered JSON files (1.json, 2.json, etc.)\ncontaining rrweb event arrays. Events are flushed every 5 seconds or when they\nexceed 1 MB. These files can be replayed using rrweb-player.\n\nCall browser_stop_recording to stop recording and save any remaining events.\n\nNote: Recording persists across page navigations - the recording will automatically\nrestart on new pages."
+        },
+        {
+          "name": "browser_stop_recording",
+          "description": "Stop recording the browser session.\n\nThis tool stops the current recording session and saves any remaining events to disk.\n\nOutput Location: .agent_tmp/browser_observations/recording-<timestamp>/\nFormat: Events are saved as numbered JSON files (1.json, 2.json, etc.) containing\nrrweb event arrays. These files can be replayed using rrweb-player to visualize\nthe recorded session.\n\nReturns a summary message with the total event count, file count, and save directory."
+        },
+        {
+          "name": "finish",
+          "description": "Signals the completion of the current task or conversation.\n\nUse this tool when:\n- You have successfully completed the user's requested task\n- You cannot proceed further due to technical limitations or missing information\n\nThe message should include:\n- A clear summary of actions taken and their results\n- Any next steps for the user\n- Explanation if you're unable to complete the task\n- Any follow-up questions if more information is needed"
+        },
+        {
+          "name": "think",
+          "description": "Use the tool to think about something. It will not obtain new information or make any changes to the repository, but just log the thought. Use it when complex reasoning or brainstorming is needed.\n\nCommon use cases:\n1. When exploring a repository and discovering the source of a bug, call this tool to brainstorm several unique ways of fixing the bug, and assess which change(s) are likely to be simplest and most effective.\n2. After receiving test results, use this tool to brainstorm ways to fix failing tests.\n3. When planning a complex refactoring, use this tool to outline different approaches and their tradeoffs.\n4. When designing a new feature, use this tool to think through architecture decisions and implementation details.\n5. When debugging a complex issue, use this tool to organize your thoughts and hypotheses.\n\nThe tool simply logs your thought process for better transparency and does not execute any code or make changes."
+        }
+      ],
+      "usage": {
+        "inputTokens": 10206,
+        "outputTokens": 3523
+      }
+    },
+    {
+      "requestId": "model-request-2",
+      "startedAt": 20042,
+      "endedAt": 21238,
+      "durationMs": 1196,
+      "status": "error",
+      "timingSource": "recorded",
+      "requestConfig": {
+        "model": "openai/gemini-4-hydrogen",
+        "max_tokens": 32000,
+        "stream": true,
+        "reasoning_effort": "medium"
+      }
+    }
+  ],
+  "runError": "litellm.BadRequestError: OpenAIException - Error code: 400 - [{'error': {'code': 400, 'message': 'Function call is missing a thought_signature in functionCall parts. This is required for tools to work correctly, and missing thought_signature may lead to degraded model performance. Additional data, function call `default_api:file_editor` , position 2. Please refer to https://aistudio.google.com/docs/thought-signatures for more details.', 'status': 'INVALID_ARGUMENT'}}]",
+  "startedAt": 1797411492573,
+  "totalMs": 21239,
+  "spans": [
+    {
+      "id": "c9692002-8735-4ff8-849c-c9abb2e3d499",
+      "index": 0,
+      "turn": 1,
+      "tool": "file_editor",
+      "kind": "FileEditorAction",
+      "args": "create /opt/bench/workspace/src/App.css",
+      "writeContent": ":root {\n  --bg: #f4f6fb;\n  --surface: #ffffff;\n  --surface-muted: #eef2f9;\n  --text-primary: #182230;\n  --text-secondary: #526075;\n  --border: #dce3ef;\n  --accent: #3b5bdb;\n  --accent-hover: #2f49b8;\n  --accent-soft: #edf2ff;\n  --success: #0ca678;\n  --success-soft: #e6fcf5;\n  --success-border: #63e6be;\n  --card-back: #2b3a67;\n  --card-back-accent: #3d508a;\n  --shadow-sm: 0 2px 6px rgba(24, 34, 48, 0.06);\n  --shadow-md: 0 8px 20px rgba(24, 34, 48, 0.09);\n  --shadow-lg: 0 18px 40px rgba(24, 34, 48, 0.16);\n  --radius-md: 12px;\n  --radius-lg: 16px;\n}\n\n* {\n  box-sizing: border-box;\n}\n\nbody {\n  margin: 0;\n  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;\n  background: radial-gradient(circle at top, #ffffff 0%, var(--bg) 65%);\n  color: var(--text-primary);\n  min-height: 100vh;\n  -webkit-font-smoothing: antialiased;\n}\n\n.app-shell {\n  min-height: 100vh;\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  justify-content: center;\n  padding: 24px 16px 36px;\n}\n\n.game-container {\n  width: 100%;\n  max-width: 580px;\n  display: flex;\n  flex-direction: column;\n  gap: 18px;\n}\n\n/* Header */\n.game-header {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 16px;\n}\n\n.title-block h1 {\n  margin: 0;\n  font-size: clamp(1.6rem, 3vw, 2rem);\n  font-weight: 800;\n  letter-spacing: -0.025em;\n  color: var(--text-primary);\n}\n\n.instructions {\n  margin: 6px 0 0;\n  font-size: 0.94rem;\n  line-height: 1.45;\n  color: var(--text-secondary);\n}\n\n.btn {\n  appearance: none;\n  border: none;\n  border-radius: 10px;\n  font-family: inherit;\n  font-size: 0.92rem;\n  font-weight: 600;\n  cursor: pointer;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 8px;\n  padding: 10px 16px;\n  transition: transform 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;\n  white-space: nowrap;\n}\n\n.btn:active {\n  transform: translateY(1px);\n}\n\n.btn:focus-visible {\n  outline: 3px solid rgba(59, 91, 219, 0.35);\n  outline-offset: 2px;\n}\n\n.btn-primary {\n  background-color: var(--accent);\n  color: #ffffff;\n  box-shadow: 0 4px 12px rgba(59, 91, 219, 0.25);\n}\n\n.btn-primary:hover {\n  background-color: var(--accent-hover);\n}\n\n.btn-secondary {\n  background-color: var(--surface);\n  color: var(--text-primary);\n  border: 1px solid var(--border);\n  box-shadow: var(--shadow-sm);\n}\n\n.btn-secondary:hover {\n  background-color: var(--surface-muted);\n}\n\n/* Stats HUD */\n.hud-panel {\n  background: var(--surface);\n  border: 1px solid var(--border);\n  border-radius: var(--radius-lg);\n  padding: 14px 18px;\n  box-shadow: var(--shadow-sm);\n  display: flex;\n  flex-direction: column;\n  gap: 12px;\n}\n\n.stats-grid {\n  display: grid;\n  grid-template-columns: repeat(3, 1fr);\n  gap: 12px;\n}\n\n.stat-item {\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n}\n\n.stat-label {\n  font-size: 0.75rem;\n  font-weight: 600;\n  text-transform: uppercase;\n  letter-spacing: 0.06em;\n  color: var(--text-secondary);\n}\n\n.stat-value {\n  font-size: 1.3rem;\n  font-weight: 700;\n  font-variant-numeric: tabular-nums;\n  color: var(--text-primary);\n}\n\n.progress-track {\n  width: 100%;\n  height: 7px;\n  background-color: var(--surface-muted);\n  border-radius: 999px;\n  overflow: hidden;\n}\n\n.progress-fill {\n  height: 100%;\n  background: linear-gradient(90deg, var(--accent), var(--success));\n  border-radius: 999px;\n  transition: width 0.35s cubic-bezier(0.22, 1, 0.36, 1);\n}\n\n/* 4x4 Board */\n.board-grid {\n  display: grid;\n  grid-template-columns: repeat(4, 1fr);\n  gap: 12px;\n  perspective: 1000px;\n}\n\n.card-slot {\n  aspect-ratio: 1 / 1;\n}\n\n.memory-card {\n  position: relative;\n  width: 100%;\n  height: 100%;\n  padding: 0;\n  border: none;\n  background: transparent;\n  cursor: pointer;\n  transform-style: preserve-3d;\n  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);\n  border-radius: var(--radius-md);\n}\n\n.memory-card:focus-visible {\n  outline: 3px solid rgba(59, 91, 219, 0.45);\n  outline-offset: 3px;\n}\n\n.memory-card.is-flipped {\n  transform: rotateY(180deg);\n}\n\n.memory-card:disabled {\n  cursor: default;\n}\n\n.memory-card:not(.is-flipped):not(:disabled):hover .card-back {\n  transform: translateY(-2px);\n  box-shadow: var(--shadow-md);\n  border-color: #4c62a3;\n}\n\n.card-face {\n  position: absolute;\n  inset: 0;\n  border-radius: var(--radius-md);\n  backface-visibility: hidden;\n  -webkit-backface-visibility: hidden;\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  justify-content: center;\n  user-select: none;\n}\n\n.card-back {\n  background-color: var(--card-back);\n  background-image: radial-gradient(var(--card-back-accent) 1.5px, transparent 1.5px);\n  background-size: 12px 12px;\n  border: 2px solid #222f56;\n  box-shadow: var(--shadow-sm);\n  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;\n}\n\n.card-back-emblem {\n  width: 34px;\n  height: 34px;\n  border-radius: 50%;\n  background: rgba(255, 255, 255, 0.12);\n  border: 1.5px solid rgba(255, 255, 255, 0.28);\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  color: rgba(255, 255, 255, 0.85);\n}\n\n.card-front {\n  background-color: var(--surface);\n  border: 2px solid var(--border);\n  box-shadow: var(--shadow-sm);\n  transform: rotateY(180deg);\n  gap: 6px;\n  padding: 8px;\n}\n\n.card-symbol {\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  width: 46px;\n  height: 46px;\n  border-radius: 12px;\n}\n\n.card-label {\n  font-size: 0.72rem;\n  font-weight: 600;\n  color: var(--text-secondary);\n  letter-spacing: 0.01em;\n}\n\n/* Matched State */\n.memory-card.is-matched .card-front {\n  background-color: var(--success-soft);\n  border-color: var(--success-border);\n  box-shadow: 0 4px 12px rgba(12, 166, 120, 0.12);\n}\n\n.memory-card.is-matched .card-label {\n  color: #087f5b;\n}\n\n.matched-badge {\n  position: absolute;\n  top: 6px;\n  right: 6px;\n  width: 18px;\n  height: 18px;\n  border-radius: 50%;\n  background-color: var(--success);\n  color: #ffffff;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n}\n\n/* Victory Modal */\n.victory-backdrop {\n  position: fixed;\n  inset: 0;\n  background: rgba(24, 34, 48, 0.52);\n  backdrop-filter: blur(4px);\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  padding: 20px;\n  z-index: 50;\n  animation: fadeIn 0.2s ease-out;\n}\n\n.victory-modal {\n  width: 100%;\n  max-width: 400px;\n  background: var(--surface);\n  border-radius: 20px;\n  padding: 28px 24px;\n  box-shadow: var(--shadow-lg);\n  text-align: center;\n  border: 1px solid var(--border);\n  animation: popIn 0.25s cubic-bezier(0.22, 1, 0.36, 1);\n}\n\n.victory-icon {\n  width: 56px;\n  height: 56px;\n  margin: 0 auto 14px;\n  border-radius: 16px;\n  background: var(--success-soft);\n  color: var(--success);\n  display: flex;\n  align-items: center;\n  justify-content: center;\n}\n\n.victory-modal h2 {\n  margin: 0 0 8px;\n  font-size: 1.5rem;\n  font-weight: 800;\n  color: var(--text-primary);\n}\n\n.victory-subtitle {\n  margin: 0 0 20px;\n  font-size: 0.95rem;\n  color: var(--text-secondary);\n  line-height: 1.45;\n}\n\n.victory-stats {\n  display: grid;\n  grid-template-columns: 1fr 1fr;\n  gap: 12px;\n  margin-bottom: 22px;\n}\n\n.victory-stat-box {\n  background: var(--bg);\n  border: 1px solid var(--border);\n  border-radius: var(--radius-md);\n  padding: 12px;\n}\n\n.victory-stat-box .stat-value {\n  font-size: 1.4rem;\n}\n\n.victory-actions {\n  display: flex;\n  justify-content: center;\n}\n\n.victory-actions .btn {\n  width: 100%;\n  padding: 12px 18px;\n  font-size: 1rem;\n}\n\n@keyframes fadeIn {\n  from {\n    opacity: 0;\n  }\n  to {\n    opacity: 1;\n  }\n}\n\n@keyframes popIn {\n  from {\n    opacity: 0;\n    transform: scale(0.94) translateY(8px);\n  }\n  to {\n    opacity: 1;\n    transform: scale(1) translateY(0);\n  }\n}\n\n@media (max-width: 480px) {\n  .game-header {\n    flex-direction: column;\n    align-items: stretch;\n  }\n\n  .board-grid {\n    gap: 8px;\n  }\n\n  .card-symbol {\n    width: 36px;\n    height: 36px;\n  }\n\n  .card-label {\n    font-size: 0.65rem;\n  }\n}\n",
+      "thinkMs": 19254,
+      "status": "ok",
+      "output": "File created successfully at: /opt/bench/workspace/src/App.css",
+      "reasoning": "",
+      "message": "",
+      "modelCallId": "model-request-1",
+      "startedAt": 20012,
+      "endedAt": 20030,
+      "durationMs": 18
+    },
+    {
+      "id": "conversation_error-a116b77c-3446-4a5b-8aff-799a5098eb33",
+      "index": 1,
+      "turn": 1,
+      "tool": "conversation_error",
+      "kind": "",
+      "args": "litellm.BadRequestError: OpenAIException - Error code: 400 - [{'error': {'code': 400, 'message': 'Function call is missing a thought_signature in functionCall parts. This is required for tools to work correctly, and missing thought_signature may lead to degraded model performance. Additional data, function call `default_api:file_editor` , position 2. Please refer to https://aistudio.google.com/docs/thought-signatures for more details.', 'status': 'INVALID_ARGUMENT'}}]",
+      "thinkMs": 1197,
+      "status": "error",
+      "output": "",
+      "reasoning": "",
+      "message": "litellm.BadRequestError: OpenAIException - Error code: 400 - [{'error': {'code': 400, 'message': 'Function call is missing a thought_signature in functionCall parts. This is required for tools to work correctly, and missing thought_signature may lead to degraded model performance. Additional data, function call `default_api:file_editor` , position 2. Please refer to https://aistudio.google.com/docs/thought-signatures for more details.', 'status': 'INVALID_ARGUMENT'}}]",
+      "startedAt": 21239,
+      "endedAt": 21239,
+      "durationMs": 0
+    }
+  ],
+  "source": ".runs/2026-12-16T08-58-03-972Z-memory-match-react-gemini-4-hydrogen-openhands-ba3bop/agent-events.jsonl",
+  "meta": {
+    "runId": "2026-12-16T08-58-03-972Z-memory-match-react-gemini-4-hydrogen-openhands-ba3bop",
+    "taskId": "memory-match",
+    "model": "gemini-4-hydrogen",
+    "framework": "react",
+    "backend": "openhands"
+  },
+  "runModelConfig": {
+    "model": "openai/gemini-4-hydrogen",
+    "maxOutputTokens": 32000,
+    "stream": true,
+    "reasoning_effort": "medium",
+    "protocol": "openai",
+    "timeoutMs": 300000,
+    "transportRetries": 2
+  },
+  "tokenUsage": {
+    "inputTokens": 10206,
+    "outputTokens": 3523,
+    "missingRequests": 1
+  },
+  "conversationErrorCode": "LLMBadRequestError"
+}

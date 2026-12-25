@@ -1,0 +1,13 @@
+**/node_modules/
+**/dist/
+**/coverage/
+**/logs/
+**/*.lock
+**/package-lock.json
+.runs/
+.batches/
+.venv/
+.harbor-venv/
+templates/
+examples/
+web/src/fixtures/

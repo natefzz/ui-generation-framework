@@ -1,0 +1,88 @@
+{
+  "providers": {
+    "dashscope": {
+      "protocol": "openai",
+      "baseUrlEnv": "DASHSCOPE_BASE_URL",
+      "apiKeyEnv": "DASHSCOPE_API_KEY"
+    },
+    "claude": {
+      "protocol": "anthropic",
+      "baseUrlEnv": "CLAUDE_BASE_URL",
+      "apiKeyEnv": "CLAUDE_API_KEY"
+    },
+    "gpt": {
+      "protocol": "openai",
+      "baseUrlEnv": "GPT_BASE_URL",
+      "apiKeyEnv": "GPT_API_KEY"
+    },
+    "gemini": {
+      "protocol": "openai",
+      "baseUrlEnv": "GEMINI_BASE_URL",
+      "apiKeyEnv": "GEMINI_API_KEY"
+    }
+  },
+  "defaults": {
+    "temperature": null,
+    "agentStream": true,
+    "maxTokens": 32000,
+    "extraBody": { "reasoning_effort": "medium" },
+    "timeoutMs": 300000,
+    "transportRetries": 2
+  },
+  "models": [
+    {
+      "id": "qwen3.8-flash",
+      "provider": "dashscope",
+      "model": "qwen3.8-flash",
+      "enabled": true
+    },
+    {
+      "id": "qwen3.6-flash",
+      "provider": "dashscope",
+      "model": "qwen3.6-flash",
+      "enabled": true
+    },
+    {
+      "id": "qwen3.7-flash",
+      "provider": "dashscope",
+      "model": "qwen3.7-flash",
+      "enabled": true
+    },
+    {
+      "id": "qwen3.7-max",
+      "provider": "dashscope",
+      "model": "qwen3.7-max",
+      "enabled": true
+    },
+    {
+      "id": "qwen3.8-max",
+      "provider": "dashscope",
+      "model": "qwen3.8-max",
+      "enabled": true
+    },
+    {
+      "id": "gpt-6.2-sol",
+      "provider": "gpt",
+      "model": "gpt-6.2-sol",
+      "enabled": true
+    },
+    {
+      "id": "gemini-4-hydrogen",
+      "provider": "gemini",
+      "model": "gemini-4-hydrogen",
+      "enabled": true
+    },
+    {
+      "id": "claude-opus-5.5",
+      "provider": "claude",
+      "model": "claude-opus-5-5",
+      "enabled": true
+    },
+    {
+      "id": "claude-fable-5.2",
+      "provider": "claude",
+      "model": "claude-fable-5-2",
+      "enabled": true
+    }
+  ]
+}

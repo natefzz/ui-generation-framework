@@ -1,0 +1,71 @@
+### FILE: index.html
+```html
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Daily tasks</title>
+  <link rel="stylesheet" href="/src/styles.css">
+</head>
+<body>
+  <header><nav><a href="/">Daily tasks</a><a href="/about/">About</a></nav></header>
+  <main>
+    <h1>Daily tasks</h1>
+    <section class="cards" aria-label="Task list">
+      <article class="card"><h2>Organize the workspace</h2><p>Due: Today</p><p class="status">Pending</p><button type="button">Complete</button></article>
+      <article class="card"><h2>Read research materials</h2><p>Due: Tomorrow</p><p class="status">Pending</p><button type="button">Complete</button></article>
+      <article class="card"><h2>Reply to email</h2><p>Due: Friday</p><p class="status">Pending</p><button type="button">Complete</button></article>
+    </section>
+  </main>
+  <script type="module" src="/src/app.js"></script>
+</body>
+</html>
+```
+
+### FILE: about/index.html
+```html
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>About · Daily tasks</title>
+  <link rel="stylesheet" href="/src/styles.css">
+</head>
+<body>
+  <header><nav><a href="/">Daily tasks</a><a href="/about/">About</a></nav></header>
+  <main><h1>About</h1><p>A simple task management application. Review and complete your daily tasks.</p></main>
+</body>
+</html>
+```
+
+### FILE: src/app.js
+```js
+document.querySelectorAll('.card button').forEach(button => {
+  button.addEventListener('click', () => {
+    const card = button.closest('.card');
+    card.querySelector('.status').textContent = 'Completed';
+    button.disabled = true;
+    button.textContent = 'Complete';
+  });
+});
+```
+
+### FILE: src/styles.css
+```css
+* { box-sizing: border-box; }
+body { margin: 0; background: #f5f7fb; color: #172033; font-family: system-ui, sans-serif; }
+header { background: #fff; border-bottom: 1px solid #e2e8f0; }
+nav { max-width: 1100px; margin: auto; padding: 18px 24px; display: flex; gap: 24px; }
+a { color: #2455a4; text-decoration: none; }
+main { max-width: 1100px; margin: 52px auto; padding: 0 24px; }
+h1 { font-size: clamp(2rem, 4vw, 3rem); }
+.cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+.card { background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 24px; box-shadow: 0 8px 30px #1720330a; }
+.card h2 { margin-top: 0; }
+.status { color: #8b4d16; }
+button { border: 0; border-radius: 8px; padding: 10px 18px; color: #fff; background: #2455a4; cursor: pointer; }
+button:disabled { background: #4d8065; }
+@media (max-width: 650px) { main { margin-top: 28px; } .cards { grid-template-columns: 1fr; } }
+```

@@ -1,0 +1,5 @@
+{
+  "id": "running-form-3d",
+  "language": "en-US",
+  "spec": "Create a running form tutorial app that uses 3D animation to demonstrate proper running technique. The home page displays a full-body 3D model of a runner continuously playing a natural jogging loop animation. Users can rotate the camera, zoom in and out on the model, and pause or play the animation. Provide 'Side' and 'Front' view toggle buttons, along with play and pause controls. Add clear, easy-to-understand instructional annotations to the scene that explain the key points of the movement: keep the head steady, lean the body slightly forward, swing the arms naturally back and forth, drive the knees forward, and land softly on the feet."
+}

@@ -1,0 +1,75 @@
+import { lazy, Suspense } from 'react';
+import { Link, useLocation } from 'wouter';
+import { LuArrowLeft, LuBookOpen, LuLayoutDashboard } from 'react-icons/lu';
+
+const Samples = lazy(() => import('./pages/Samples'));
+const Workbench = lazy(() => import('./pages/Workbench').then((module) => ({ default: module.Workbench })));
+const Guide = lazy(() =>
+  import('./components/ViewerGuide').then((module) => ({ default: module.ViewerGuide })),
+);
+
+export default function App() {
+  const [location] = useLocation();
+  const trace = ['/', '/trace', '/samples'].includes(location);
+  const guide = location === '/guide';
+  const workbench =
+    location === '/workbench' ||
+    location === '/workbench/runs' ||
+    location.startsWith('/workbench/runs/') ||
+    location.startsWith('/runs/');
+  const navigation = (
+    <nav
+      className='absolute top-6 right-6 z-50 flex shrink-0 flex-wrap justify-end gap-2 max-[800px]:static max-[800px]:px-4 max-[800px]:pt-4 max-[800px]:pb-2'
+      aria-label='Page navigation'
+    >
+      {!trace && (
+        <Link
+          href='/'
+          className='inline-flex w-32 items-center justify-center gap-1.5 rounded-md border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 hover:border-zinc-300 hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-500'
+        >
+          <LuArrowLeft aria-hidden='true' />
+          Back to trace
+        </Link>
+      )}
+      {!workbench && (
+        <Link
+          href='/workbench'
+          className='inline-flex w-32 items-center justify-center gap-1.5 rounded-md border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 hover:border-zinc-300 hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-500'
+        >
+          <LuLayoutDashboard aria-hidden='true' />
+          Workbench
+        </Link>
+      )}
+      {!guide && (
+        <Link
+          href='/guide'
+          className='inline-flex w-32 items-center justify-center gap-1.5 rounded-md border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 hover:border-zinc-300 hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-500'
+        >
+          <LuBookOpen aria-hidden='true' />
+          Field guide
+        </Link>
+      )}
+    </nav>
+  );
+
+  return (
+    <div className={trace ? 'relative flex h-dvh min-h-0 flex-col overflow-hidden' : 'relative min-h-dvh'}>
+      {!trace && navigation}
+      <Suspense fallback={<p className='p-6 text-sm text-zinc-500'>Loading…</p>}>
+        {trace ? (
+          <Samples navigation={navigation} />
+        ) : guide ? (
+          <main className='pt-16 max-[800px]:pt-0 mx-auto max-w-[1600px]'>
+            <Guide />
+          </main>
+        ) : workbench ? (
+          <Workbench />
+        ) : (
+          <p className='p-6 pt-20'>
+            Page not found.<Link href='/'>Return Trace</Link>
+          </p>
+        )}
+      </Suspense>
+    </div>
+  );
+}

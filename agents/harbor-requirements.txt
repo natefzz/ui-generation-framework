@@ -1,0 +1,2 @@
+# Fixed adapter API. Install into .harbor-venv, separate from the Agent SDK.
+harbor @ git+https://github.com/harbor-framework/harbor.git@527d50deb63a5d279e8c20593c18a2cbc7f61f9e

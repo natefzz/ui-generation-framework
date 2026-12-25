@@ -1,0 +1,10 @@
+{
+  "id": "frontend-comparison-001",
+  "tasks": ["tasks/example.json", "tasks/memory-match.json"],
+  "models": ["REPLACE_WITH_ENABLED_MODEL_ID"],
+  "backends": ["direct", "openhands", "claude-code"],
+  "frameworks": ["react"],
+  "nAttempts": 1,
+  "concurrency": 2,
+  "agentOptions": { "maxIterations": 20, "timeoutMs": 600000 }
+}

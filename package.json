@@ -1,0 +1,49 @@
+{
+  "name": "ui-generation-framework",
+  "private": true,
+  "packageManager": "bun@1.3.3",
+  "type": "module",
+  "scripts": {
+    "dev": "node --import=tsx scripts/viewer-dev.ts",
+    "build": "bun run --cwd web build",
+    "viewer": "bun run build && node --import=tsx server/index.ts",
+    "api": "node --import=tsx server/index.ts",
+    "preview": "node --import=tsx server/index.ts preview",
+    "viewer:dev": "node --import=tsx scripts/viewer-dev.ts",
+    "run": "node --import=tsx src/cli/run.ts run",
+    "prompt": "node --import=tsx src/cli/run.ts prompt",
+    "batch": "node --import=tsx src/cli/batch.ts",
+    "setup:harbor": "uv venv --python 3.12 --allow-existing .harbor-venv && uv pip install --python .harbor-venv/bin/python -r agents/harbor-requirements.txt",
+    "setup:docker": "node --import=tsx src/cli/setup.ts build",
+    "setup:openhands": "bun run setup:docker",
+    "check:runtime": "node --import=tsx src/cli/setup.ts check",
+    "check:openhands": "node --import=tsx src/cli/setup.ts check:openhands",
+    "format": "prettier --write src server scripts tests web/src web/scripts web/tests \"web/*.{js,ts,html}\" eslint.config.js package.json web/package.json",
+    "format:check": "prettier --check src server scripts tests web/src web/scripts web/tests \"web/*.{js,ts,html}\" eslint.config.js package.json web/package.json",
+    "lint": "eslint src server scripts tests eslint.config.js && bun run --cwd web lint",
+    "typecheck": "tsc --noEmit && bun run --cwd web typecheck",
+    "test:core": "node --import=tsx --test \"tests/**/*.test.mjs\"",
+    "test:web": "bun run --cwd web test",
+    "test": "bun run test:web && bun run test:core",
+    "check": "bun run format:check && bun run lint && bun run typecheck && bun run test"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.18.0",
+    "@vitejs/plugin-react": "6.1.2",
+    "dotenv": "18.0.9",
+    "playwright": "1.64.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "vite": "8.3.5"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "^20.19.43",
+    "eslint": "10.16.0",
+    "globals": "17.15.0",
+    "prettier": "3.9.6",
+    "tsx": "^4.23.15",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.75.0"
+  }
+}

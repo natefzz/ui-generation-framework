@@ -1,0 +1,21 @@
+# Keep local files out of standalone web checkouts.
+.env
+.env.*
+!.env.example
+*.local
+logs/
+*.log
+node_modules/
+dist/
+dist-ssr/
+coverage/
+*.tsbuildinfo
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?

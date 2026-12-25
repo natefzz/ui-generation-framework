@@ -1,0 +1,12 @@
+# Python >= 3.12. SDK and tools must use the same release.
+openhands-sdk==1.59.0
+openhands-tools==1.59.0
+
+# Keep the main resolver branches aligned with this SDK release's lockfile.
+# In particular, browser-use's broad lower bound otherwise makes pip try many
+# newer releases with incompatible MCP/LLM dependencies before backtracking.
+# Source: https://github.com/OpenHands/software-agent-sdk/blob/v1.59.0/uv.lock
+browser-use==0.11.9
+fastmcp==3.2.0
+mcp==1.28.1
+litellm==1.93.0

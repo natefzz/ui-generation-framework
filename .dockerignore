@@ -1,0 +1,16 @@
+*
+!src/
+!src/**
+!templates/
+!templates/**
+!agents/
+!agents/run_openhands.py
+!agents/export_workspace.py
+!agents/requirements.txt
+!agents/run_claude.py
+!agents/claude_hook.py
+!agents/protocol_bridge.py
+!docker/
+!docker/Dockerfile
+!docker/package.json
+!docker/package-lock.json

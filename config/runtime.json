@@ -1,0 +1,10 @@
+{
+  "validationImage": "ui-bench-validation:1",
+  "agentImage": "ui-bench-openhands:1",
+  "claudeImage": "ui-bench-claude-code:1",
+  "cpus": 2,
+  "memoryMb": 4096,
+  "startupTimeoutMs": 120000,
+  "generationNetwork": "public",
+  "validationNetwork": "public"
+}

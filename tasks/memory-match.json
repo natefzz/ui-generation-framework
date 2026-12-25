@@ -1,0 +1,5 @@
+{
+  "id": "memory-match",
+  "language": "en",
+  "spec": "Create a memory matching card game. The home screen should display the game title, brief instructions, the current move count, elapsed time, and matching progress. The board should contain a 4×4 grid of cards with 8 matching pairs. At the start of each new game, shuffle the cards randomly and display them face down. When the player selects two cards, reveal them and check whether they match. Matching cards should remain face up and be marked as matched. Non-matching cards should remain visible briefly before automatically flipping back face down; no other cards can be revealed during this waiting period. Each pair of cards revealed counts as one move. When all pairs have been matched, display a victory message, the total moves and elapsed time for the game, and a restart button. The player should be able to restart at any time during the game. Starting a new game should reset the timer and move count and reshuffle the cards."
+}
