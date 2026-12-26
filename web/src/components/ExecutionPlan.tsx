@@ -1,4 +1,4 @@
-import { executionPlanPage, type PlanSelection } from '../lib/executionPlan';
+import type { QueueRow } from '../lib/executionPlan';
 
 const stacks = { react: 'React', vanilla: 'HTML / CSS / JS' };
 const modes = { direct: 'One-shot', openhands: 'OpenHands', 'claude-code': 'Claude Code' };
@@ -21,18 +21,11 @@ function statusTone(label: string) {
   return 'bg-zinc-100 text-zinc-500';
 }
 
-export function ExecutionPlan({
-  selection,
-  statuses = {},
-}: {
-  selection: PlanSelection;
-  statuses?: Record<number, string>;
-}) {
-  const { rows } = executionPlanPage(selection, 0, 10000);
-  const remainingRows = rows.filter((row) => statuses[row.sequence] !== 'Complete');
+export function ExecutionPlan({ rows }: { rows: QueueRow[] }) {
+  const remainingRows = rows.filter((row) => row.status !== 'Complete');
   return (
     <section
-      className='flex h-[11.5rem] min-w-0 flex-col gap-2 self-start [overflow-anchor:none]'
+      className='flex h-[20rem] min-w-0 flex-col gap-2 self-start [overflow-anchor:none]'
       aria-labelledby='execution-plan-title'
     >
       <h3
@@ -43,7 +36,7 @@ export function ExecutionPlan({
       </h3>
       <div
         tabIndex={0}
-        className='h-40 min-h-0 overflow-auto overscroll-contain rounded-lg border border-zinc-200 bg-[linear-gradient(to_bottom,#fafafa_0_2rem,#fff_2rem_100%)] outline-none [scrollbar-gutter:stable] focus-visible:ring-1 focus-visible:ring-zinc-400'
+        className='min-h-0 flex-1 overflow-auto overscroll-contain rounded-lg border border-zinc-200 bg-[linear-gradient(to_bottom,#fafafa_0_2rem,#fff_2rem_100%)] outline-none [scrollbar-width:none] focus-visible:ring-1 focus-visible:ring-zinc-400 [&::-webkit-scrollbar]:hidden'
       >
         <table className='w-full table-fixed text-left text-xs whitespace-nowrap'>
           <caption className='sr-only'>Planned generation runs</caption>
@@ -69,7 +62,7 @@ export function ExecutionPlan({
           </thead>
           <tbody className='divide-y divide-zinc-100 text-zinc-900 [&_td]:px-3 [&_td]:py-2'>
             {remainingRows.map((row) => (
-              <tr key={row.sequence}>
+              <tr key={row.key}>
                 <td className='text-zinc-400 tabular-nums'>{row.sequence}</td>
                 <td>{row.task}</td>
                 <td>{row.model}</td>
@@ -78,9 +71,9 @@ export function ExecutionPlan({
                 <td className='tabular-nums'>{row.attempt}</td>
                 <td>
                   <span
-                    className={`inline-flex rounded-full px-2 py-0.5 text-[.625rem] ${statusTone(statuses[row.sequence] ?? 'Not started')}`}
+                    className={`inline-flex rounded-full px-2 py-0.5 text-[.625rem] ${statusTone(row.status)}`}
                   >
-                    {statuses[row.sequence] ?? 'Not started'}
+                    {row.status}
                   </span>
                 </td>
               </tr>
@@ -88,7 +81,7 @@ export function ExecutionPlan({
             {!rows.length && (
               <tr>
                 <td colSpan={7} className='text-zinc-500'>
-                  Select at least one option in each group and valid attempts, up to 10,000 runs.
+                  Select at least one option in each group.
                 </td>
               </tr>
             )}

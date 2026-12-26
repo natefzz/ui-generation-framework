@@ -82,3 +82,33 @@ test('incomplete, invalid or oversized plans produce no runnable rows', () => {
     assert.equal(executionPlanPage({ ...selection, ...change }).rows.length, 0);
   }
 });
+
+test('submitted rows follow the manifest and use trial IDs to resolve the latest attempt', async () => {
+  const { batchQueueRows } = await import('../src/lib/executionPlan.ts');
+  const trial = { taskId: 'daily-task-manager', modelId: 'model', backend: 'direct', framework: 'react' };
+  const batch = {
+    manifest: {
+      trials: [
+        { ...trial, trialId: 'second', attempt: 2 },
+        { ...trial, trialId: 'first', attempt: 1 },
+      ],
+    },
+    state: {
+      trials: {
+        first: [{ runId: 'one', state: 'finished', status: 'rendered' }],
+        second: [
+          { runId: 'old', state: 'interrupted' },
+          { runId: 'new', state: 'running' },
+        ],
+      },
+    },
+  };
+  const rows = batchQueueRows(batch, [{ result: { runId: 'new', status: 'pending', phase: 'building' } }]);
+  assert.deepEqual(
+    rows.map((row) => [row.key, row.attempt, row.status]),
+    [
+      ['second', 2, 'Building'],
+      ['first', 1, 'Complete'],
+    ],
+  );
+});

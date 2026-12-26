@@ -1,3 +1,4 @@
+import { executionPlanPage, batchQueueRows, runStatus, type QueueRow } from '../lib/executionPlan';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { LuInfo } from 'react-icons/lu';
 import { SidePanel } from './SidePanel';
@@ -11,28 +12,6 @@ const toggle = <T extends string>(values: T[], value: T): T[] =>
   values.includes(value) ? values.filter((item) => item !== value) : [...values, value];
 const validNumber = (value: string, max: number) =>
   Number.isInteger(Number(value)) && Number(value) >= 1 && Number(value) <= max;
-function runStatus(result?: RunEntry['result']) {
-  if (!result) return 'Not started';
-  if (result.status === 'rendered') return 'Complete';
-  if (result.status === 'interrupted') return 'Interrupted';
-  if (result.status !== 'pending') return 'Failed';
-  return (
-    (
-      {
-        queued: 'Queued',
-        preparing: 'Preparing',
-        generating: 'Generating',
-        collecting: 'Collecting',
-        validating: 'Validating',
-        installing: 'Installing',
-        building: 'Building',
-        capturing: 'Capturing',
-        complete: 'Complete',
-      } as Record<string, string>
-    )[result.phase ?? ''] ?? 'Running'
-  );
-}
-
 function OptionGroup({
   label,
   options,
@@ -143,7 +122,8 @@ export function LaunchForms({
   if (Number(concurrency) > concurrencyLimit) setConcurrency(String(concurrencyLimit));
   const batch = trialCount > 1;
   const hasAgent = backends.some((backend) => backend !== 'direct');
-  const iterationValue = iterations ?? String(catalog?.defaults.maxIterations ?? 20);
+  const defaultMaxIterations = catalog?.defaults.maxIterations ?? 100;
+  const iterationValue = iterations ?? String(defaultMaxIterations);
   const timeoutValue = timeout ?? String((catalog?.defaults.timeoutMs ?? 600000) / 60000);
   const planSignature = JSON.stringify([
     selectedTasks,
@@ -206,7 +186,7 @@ export function LaunchForms({
     event.preventDefault();
     if (blocked) return;
     const agentOptions = {
-      maxIterations: hasAgent ? Number(iterationValue) : (catalog?.defaults.maxIterations ?? 20),
+      maxIterations: hasAgent ? Number(iterationValue) : defaultMaxIterations,
       timeoutMs: Number(timeoutValue) * 60000,
     };
     setSubmitting(true);
@@ -268,30 +248,19 @@ export function LaunchForms({
     }
   }
 
-  let planStatuses: Record<number, string> = {};
-  if (trackedPlan?.signature === planSignature && trackedPlan.kind === 'batch') {
-    const entry = batches.find((item) => item.manifest.batchId === trackedPlan.id);
-    planStatuses = Object.fromEntries(
-      (entry?.manifest.trials ?? []).flatMap((trial, index) => {
-        const execution = entry?.state.trials?.[trial.trialId]?.at(-1);
-        const run = runs.find((item) => item.result.runId === execution?.runId)?.result;
-        const label = run
-          ? runStatus(run)
-          : execution?.state === 'interrupted'
-            ? 'Interrupted'
-            : execution?.state === 'running'
-              ? 'Generating'
-              : execution?.state === 'finished'
-                ? execution.status === 'rendered'
-                  ? 'Complete'
-                  : 'Failed'
-                : 'Queued';
-        return [[index + 1, label]];
-      }),
-    );
-  } else if (trackedPlan?.signature === planSignature && trackedPlan.kind === 'run') {
-    const run = runs.find((item) => item.result.runId === trackedPlan.id)?.result;
-    planStatuses = { 1: runStatus(run) === 'Not started' ? 'Queued' : runStatus(run) };
+  const tracked = trackedPlan?.signature === planSignature ? trackedPlan : null;
+  const trackedBatch =
+    tracked?.kind === 'batch' ? batches.find((item) => item.manifest.batchId === tracked.id) : undefined;
+  let queueRows = trackedBatch && batchQueueRows(trackedBatch, runs);
+  if (!queueRows) {
+    const selection = { tasks, models, backends, frameworks, attempts: Number(attempts) };
+    const run = tracked?.kind === 'run' ? runs.find((item) => item.result.runId === tracked.id) : undefined;
+    const status = run ? runStatus(run.result) : tracked ? 'Queued' : 'Not started';
+    queueRows = executionPlanPage(selection, 0, 10000).rows.map((row): QueueRow => ({
+      ...row,
+      key: row.sequence,
+      status,
+    }));
   }
 
   const buttonText = submitting
@@ -469,10 +438,7 @@ export function LaunchForms({
           </fieldset>
           <div className='mt-4 border-t border-zinc-100 pt-3 text-xs text-zinc-500'>
             <div className='grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3'>
-              <ExecutionPlan
-                selection={{ tasks, models, backends, frameworks, attempts: Number(attempts) }}
-                statuses={planStatuses}
-              />
+              <ExecutionPlan rows={queueRows} />
               <div className='flex w-36 shrink-0 flex-col items-end gap-1'>
                 <p
                   className='h-4 w-full truncate text-right text-[.625rem] text-red-700'

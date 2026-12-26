@@ -1,7 +1,10 @@
-import { appendFile, mkdir, readFile, writeFile, rename } from 'node:fs/promises';
+import { writeAgentEvent } from '../../src/generation/agentEvents.ts';
+import { atomicJson } from '../../src/core/records.ts';
+import { mkdir, readFile, writeFile, rename } from 'node:fs/promises';
 import { join } from 'node:path';
 import { execute, createRunId, type RunResult } from '../../src/core/run.ts';
 import {
+  batchCombinations,
   validateBatchConfig,
   type BatchConfig,
   type BatchState,
@@ -105,14 +108,9 @@ async function simulateGeneration(context: GenerationContext, backend: Backend, 
   const usage = { prompt_tokens: 420, completion_tokens: 260, total_tokens: 680 };
   const modelName = model?.settings.model ?? 'development-simulation';
   const files = sampleFiles(context.framework, context.task.id, context.task.spec);
-  const agentLog = join(outputDir, 'agent-events.jsonl');
-
-  async function emit(eventType: string, data: Record<string, unknown> = {}, lifecycleType?: string) {
+  async function emit(eventType: string, data: Record<string, unknown> = {}) {
     const event = { ...data, timestamp: new Date().toISOString(), simulated: true };
-    const record = { eventType, event };
-    if (agent) await appendFile(agentLog, JSON.stringify(record) + '\n');
-    if (lifecycleType) await events.emit(lifecycleType, event);
-    else await events.emit('sdk.event', { record });
+    await writeAgentEvent(agent ? outputDir : undefined, events, { eventType, event });
   }
 
   if (agent) {
@@ -137,13 +135,9 @@ async function simulateGeneration(context: GenerationContext, backend: Backend, 
     }
   }
 
-  await emit('ModelRequestEvent', { attempt: 1, model: modelName }, 'llm.request.started');
+  await emit('ModelRequestEvent', { attempt: 1, model: modelName });
   await delay(900, signal);
-  await emit(
-    'ModelResponseEvent',
-    { attempt: 1, elapsedMs: 900, usage, stopReason: 'completed' },
-    'llm.request.finished',
-  );
+  await emit('ModelResponseEvent', { attempt: 1, elapsedMs: 900, usage, stopReason: 'completed' });
 
   if (agent) {
     const responseId = 'mock-response-1';
@@ -317,16 +311,11 @@ async function executeSimulatedTrial(
   return finalResult;
 }
 
-async function atomicJson(path: string, value: unknown) {
-  await writeFile(`${path}.tmp`, JSON.stringify(value, null, 2));
-  await rename(`${path}.tmp`, path);
-}
-
 export async function startDevelopmentSimulation(
   root: string,
   input: unknown,
   signal?: AbortSignal,
-): Promise<{ runId?: string; batchId?: string }> {
+): Promise<{ runId?: string; batchId?: string; completion: Promise<unknown> }> {
   const config = validateBatchConfig(input);
   const taskData = new Map<string, { id: string; spec: string }>();
   for (const path of config.tasks) {
@@ -343,24 +332,25 @@ export async function startDevelopmentSimulation(
     simulationMode = 'local';
   }
   const trials: PlannedTrial[] = [];
-  for (const taskPath of config.tasks)
-    for (const modelId of config.models)
-      for (const backend of config.backends)
-        for (const framework of config.frameworks) {
-          const task = taskData.get(taskPath)!;
-          for (let attempt = 1; attempt <= (config.nAttempts ?? 1); attempt++)
-            trials.push({
-              trialId: `dev-${trials.length + 1}`,
-              taskPath,
-              taskId: task.id,
-              taskSha256: 'development-simulation',
-              modelId,
-              backend,
-              framework,
-              attempt,
-              fingerprint: `development-simulation-${trials.length + 1}`,
-            });
-        }
+  for (const { task: taskPath, model: modelId, backend, framework, attempts } of batchCombinations(
+    config,
+    config.tasks,
+    config.models,
+  )) {
+    const task = taskData.get(taskPath)!;
+    for (const attempt of attempts)
+      trials.push({
+        trialId: `dev-${trials.length + 1}`,
+        taskPath,
+        taskId: task.id,
+        taskSha256: 'development-simulation',
+        modelId,
+        backend,
+        framework,
+        attempt,
+        fingerprint: `development-simulation-${trials.length + 1}`,
+      });
+  }
   if (trials.length === 1) {
     const trial = trials[0];
     const runId = createRunId(trial.taskId, trial.framework, trial.modelId, trial.backend);
@@ -387,7 +377,7 @@ export async function startDevelopmentSimulation(
       simulated: true,
       simulationMode,
     });
-    void executeSimulatedTrial(
+    const completion = executeSimulatedTrial(
       root,
       trial,
       runId,
@@ -410,7 +400,7 @@ export async function startDevelopmentSimulation(
         simulationMode,
       }).catch(() => {});
     });
-    return { runId };
+    return { runId, completion };
   }
 
   const batchId = config.id;
@@ -550,14 +540,20 @@ export async function startDevelopmentSimulation(
     void abortRuntimes();
   };
   signal?.addEventListener('abort', stopRuntimes, { once: true });
-  void Promise.all(Array.from({ length: Math.min(config.concurrency ?? 1, runs.length) }, worker))
+  const completion = Promise.allSettled(
+    Array.from({ length: Math.min(config.concurrency ?? 1, runs.length) }, worker),
+  )
+    .then((results) => {
+      const failed = results.find((result) => result.status === 'rejected');
+      if (failed) throw failed.reason;
+    })
     .catch(async (error) => {
       state.status = 'interrupted';
       state.updatedAt = new Date().toISOString();
       state.summary.results.runner_error = (state.summary.results.runner_error ?? 0) + 1;
-      await saveState().catch(() => {});
+      await atomicJson(join(directory, 'state.json'), state);
       console.error('Development simulation failed:', (error as Error).message);
     })
     .finally(() => signal?.removeEventListener('abort', stopRuntimes));
-  return { batchId };
+  return { batchId, completion };
 }

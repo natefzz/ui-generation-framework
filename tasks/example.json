@@ -1,5 +1,5 @@
 {
-  "id": "tasks-demo",
+  "id": "daily-task-manager",
   "language": "en-US",
   "spec": "Build a task management application. The home page shows a \"Daily tasks\" heading, three task cards, and a completion button on each card. Clicking a completion button changes that card status to \"Completed\". Users can add or remove task cards."
 }

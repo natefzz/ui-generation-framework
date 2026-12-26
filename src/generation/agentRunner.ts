@@ -1,4 +1,5 @@
-import { cp, mkdir, readFile, writeFile, rm, appendFile } from 'node:fs/promises';
+import { writeAgentEvent } from './agentEvents.ts';
+import { cp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
 import { dirname, join, posix } from 'node:path';
 
 import type { Message } from '../core/prompt.ts';
@@ -144,20 +145,7 @@ export async function runAgent({
         if (line.startsWith('BENCH_EVENT_JSON=')) {
           try {
             const record = JSON.parse(sanitized.slice('BENCH_EVENT_JSON='.length));
-            rawEvents = rawEvents.then(() =>
-              appendFile(join(outputDir, 'agent-events.jsonl'), JSON.stringify(record) + '\n'),
-            );
-            const normalized = (
-              {
-                ModelRequestEvent: 'llm.request.started',
-                ModelResponseEvent: 'llm.request.finished',
-                ModelErrorEvent: 'llm.request.failed',
-                TransportRetryEvent: 'llm.transport.retry',
-              } as Record<string, string>
-            )[record.eventType];
-            void events
-              ?.emit(normalized ?? 'sdk.event', normalized ? record.event : { record })
-              .catch(() => {});
+            rawEvents = rawEvents.then(() => writeAgentEvent(outputDir, events, record));
           } catch {
             /* Non-event diagnostic output. */
           }

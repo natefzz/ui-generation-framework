@@ -7,7 +7,7 @@ export interface GenerationBudget {
   maxOutputTokens?: number;
 }
 
-export const DEFAULT_BUDGET = Object.freeze({ maxIterations: 20, timeoutMs: 600_000 });
+export const DEFAULT_BUDGET = Object.freeze({ maxIterations: 100, timeoutMs: 600_000 });
 export function validateBudget(value: GenerationBudget): void {
   const allowed = new Set([
     'maxIterations',

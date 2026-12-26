@@ -53,8 +53,16 @@ export default function App() {
   );
 
   return (
-    <div className={trace ? 'relative flex h-dvh min-h-0 flex-col overflow-hidden' : 'relative min-h-dvh'}>
-      {!trace && navigation}
+    <div
+      className={
+        trace
+          ? 'relative flex h-dvh min-h-0 flex-col overflow-hidden'
+          : workbench
+            ? 'relative min-[800px]:flex min-[800px]:h-dvh min-[800px]:flex-col min-[800px]:overflow-hidden'
+            : 'relative min-h-dvh'
+      }
+    >
+      {!trace && !workbench && navigation}
       <Suspense fallback={<p className='p-6 text-sm text-zinc-500'>Loading…</p>}>
         {trace ? (
           <Samples navigation={navigation} />
@@ -63,7 +71,7 @@ export default function App() {
             <Guide />
           </main>
         ) : workbench ? (
-          <Workbench />
+          <Workbench navigation={navigation} />
         ) : (
           <p className='p-6 pt-20'>
             Page not found.<Link href='/'>Return Trace</Link>

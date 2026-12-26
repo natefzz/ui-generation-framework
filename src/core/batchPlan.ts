@@ -22,6 +22,14 @@ export interface BatchConfig {
   providerConcurrency?: Record<string, number>;
   modelConcurrency?: Record<string, number>;
 }
+export function* batchCombinations<Task, Model>(config: BatchConfig, tasks: Task[], models: Model[]) {
+  const attempts = Array.from({ length: config.nAttempts ?? 1 }, (_, index) => index + 1);
+  for (const task of tasks)
+    for (const model of models)
+      for (const backend of config.backends)
+        for (const framework of config.frameworks) yield { task, model, backend, framework, attempts };
+}
+
 export interface PlannedTrial {
   trialId: string;
   taskPath: string;
@@ -153,34 +161,35 @@ export async function planBatch(
   if (new Set(inputs.map((input) => input.task.id)).size !== inputs.length)
     throw new Error('Selected tasks have duplicate IDs; each task must have a unique ID');
   const trials: PlannedTrial[] = [];
-  for (const input of inputs)
-    for (const model of selected)
-      for (const backend of config.backends)
-        for (const framework of config.frameworks) {
-          const messages = createMessages(input.task, framework, backend);
-          const fingerprint = trialFingerprint({
-            task: input.hash,
-            model,
-            backend,
-            framework,
-            messages,
-            environment,
-            provenance: identities[config.frameworks.indexOf(framework)],
-            budget: config.agentOptions!,
-          });
-          for (let attempt = 1; attempt <= config.nAttempts!; attempt++)
-            trials.push({
-              trialId: fingerprint.slice(0, 20) + '-' + attempt,
-              taskPath: input.path,
-              taskId: input.task.id,
-              taskSha256: input.hash,
-              modelId: model.id,
-              backend,
-              framework,
-              attempt,
-              fingerprint,
-            });
-        }
+  for (const { task: input, model, backend, framework, attempts } of batchCombinations(
+    config,
+    inputs,
+    selected,
+  )) {
+    const messages = createMessages(input.task, framework, backend);
+    const fingerprint = trialFingerprint({
+      task: input.hash,
+      model,
+      backend,
+      framework,
+      messages,
+      environment,
+      provenance: identities[config.frameworks.indexOf(framework)],
+      budget: config.agentOptions!,
+    });
+    for (const attempt of attempts)
+      trials.push({
+        trialId: fingerprint.slice(0, 20) + '-' + attempt,
+        taskPath: input.path,
+        taskId: input.task.id,
+        taskSha256: input.hash,
+        modelId: model.id,
+        backend,
+        framework,
+        attempt,
+        fingerprint,
+      });
+  }
   if (trials.length > 10000) throw new Error('A batch can schedule at most 10000 trials');
   const fingerprint = sha256(canonical({ config, identities, trials, environment }));
   const manifest: BatchManifest = {

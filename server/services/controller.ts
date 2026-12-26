@@ -134,55 +134,30 @@ export function createRunController(
           if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
         }
       }
+      if (activeRunId || activeBatch) throw new ApiError(409, 'A task or batch is already running');
       if (total > 1) activeBatch = { id: config.id, abort: new AbortController() };
       else activeRunId = `development-simulation-${input.requestId}`;
       try {
-        const receipt = await startDevelopmentSimulation(
+        const { completion, ...receipt } = await startDevelopmentSimulation(
           root,
           config,
           total > 1 ? activeBatch?.abort.signal : undefined,
         );
         if (receipt.runId) activeRunId = receipt.runId;
+        const release = () => {
+          if (receipt.runId && activeRunId === receipt.runId) activeRunId = null;
+          if (receipt.batchId && activeBatch?.id === receipt.batchId) activeBatch = null;
+        };
+        void completion.then(release, (error) => {
+          release();
+          console.error('Mock execution failed:', error);
+        });
         simulationRequests.set(input.requestId, receipt);
         return receipt;
       } catch (error) {
         activeRunId = null;
         if (activeBatch?.id === config.id) activeBatch = null;
         throw new ApiError(400, (error as Error).message);
-      } finally {
-        if (total > 1 && activeBatch?.id === config.id) {
-          const batchId = config.id;
-          const poll = setInterval(async () => {
-            try {
-              const state = JSON.parse(
-                await readFile(join(root, '.batches', batchId, 'state.json'), 'utf8'),
-              ) as { status?: string };
-              if (state.status === 'finished' || state.status === 'interrupted') {
-                clearInterval(poll);
-                if (activeBatch?.id === batchId) activeBatch = null;
-              }
-            } catch {
-              /* The background runner will finish or record its error. */
-            }
-          }, 1000);
-          poll.unref?.();
-        } else if (total === 1 && activeRunId) {
-          const runId = activeRunId;
-          const poll = setInterval(async () => {
-            try {
-              const result = JSON.parse(
-                await readFile(join(root, '.runs', runId, 'result.json'), 'utf8'),
-              ) as { status?: string };
-              if (result.status && result.status !== 'pending') {
-                clearInterval(poll);
-                if (activeRunId === runId) activeRunId = null;
-              }
-            } catch {
-              /* The queued record will be created before this interval fires. */
-            }
-          }, 500);
-          poll.unref?.();
-        }
       }
     },
     async batches() {

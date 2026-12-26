@@ -1,6 +1,6 @@
 # UI Generation Framework Web App
 
-An independent React + TypeScript + Vite workbench supporting individual runs, batch submission/stop/resume, live records, agent timelines, Direct lifecycle events, logs, and artifact previews.
+The React, TypeScript, and Vite frontend lets you submit single runs or batches from Workbench, explore recorded interactions in Trace, and preview generated interfaces.
 
 ## Installation and development
 
@@ -35,21 +35,20 @@ bun run preview
 
 At the project root, `bun run viewer` first builds this project, then serves `dist/` through the API server at `http://localhost:4317/`.
 
-## Styling
-
-Use Tailwind CSS utilities in component `className` attributes for all application UI styles, including responsive layouts and interaction states. Keep complete class names in source so Tailwind can detect them. `src/index.css` only loads Tailwind and registers the HTML entry point. Preview iframes use the native `height` attribute, set to 900px for desktop and 844px for mobile. Mobile previews are capped at 390px wide, and desktop previews fill the available width.
-
 ## Pages and data
 
-- `/`: the original Trace interface, with offline event browsing.
+- `/`: explore bundled traces and browse their events offline.
 - `/workbench`: generation controls and live API records.
 - `/workbench/runs/<run-id>`: directly addressable workbench run details.
-- `/trace` and `/samples`: compatible Trace routes. Legacy `/runs/<run-id>` links still work.
 - `/guide`: timeline field descriptions and usage instructions.
 
-The Workbench time limit applies to each generation in both individual runs and batches, including One-shot. It excludes dependency installation and building. One-shot uses this limit instead of the model configuration timeout; Maximum iterations remains specific to agent modes.
+The Workbench time limit applies to each generation in both individual runs and batches, including One-shot. It excludes dependency installation and building. One-shot uses this limit instead of the model configuration timeout; Maximum iterations defaults to 100 for agent modes.
 
-Run lists, batch status, and events update every two seconds. Events use byte-cursor pagination; common and raw agent events are read separately. Previews support discovered routes and desktop/mobile sizes, falling back to saved screenshots when no built artifact exists.
+Before submission, Run queue previews the selected combinations. Once the submitted batch manifest arrives, the queue displays its trials and matches each status by `trialId`. Completed rows leave the queue. Submitting a single run keeps Generate open. Select a record in Run history to see its details.
+
+In Lifecycle, **Platform** marks steps arranged by the framework, such as worker startup and validation. **Model** marks model output and model-initiated actions, including the associated tool results. Agent-mode mock runs write simulated events to both the agent log and Lifecycle. The UI labels them **Simulated**.
+
+The frontend polls run lists, batch status, and events every two seconds. The API releases the execution slot when a mock job finishes, including when it fails. Events use byte-cursor pagination; common and raw agent events are read separately. Previews support discovered routes and desktop/mobile sizes, falling back to saved screenshots when no built artifact exists.
 
 ## API boundary
 
@@ -85,7 +84,7 @@ bun run check:timing
 bun run check:ops
 ```
 
-To compare model timing, tools, and token counts against the four original logs, run `bun run check:timing /path/to/logs`. The directory must contain the run folders for `95sh0v`, `yizlam`, `xfi4ns`, and `ot5jgv`.
+To compare model timing, tools, and token counts against the fixture logs, run `bun run check:timing /path/to/logs`. The directory must contain the run folders for `95sh0v`, `yizlam`, `xfi4ns`, and `ot5jgv`.
 
 To inspect command highlighting for your own runs, use `bun run check:ops /path/to/runs` or set `BENCH_RUNS_DIR`. Pass `--fixtures` to ignore that variable and check bundled traces only.
 

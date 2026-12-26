@@ -1,4 +1,4 @@
-import type { Backend, Framework } from '../api/types';
+import type { Backend, Framework, BatchEntry, RunEntry } from '../api/types';
 
 export type PlanSelection = {
   tasks: { path: string; id: string }[];
@@ -49,4 +49,52 @@ export function executionPlanPage(selection: PlanSelection, requestedPage = 0, p
     rows.push({ sequence: sequence + 1, task: tasks[index].id, model, backend, framework, attempt });
   }
   return { rows, total, page, pageCount };
+}
+
+export function runStatus(result?: RunEntry['result']) {
+  if (!result) return 'Not started';
+  if (result.status === 'rendered') return 'Complete';
+  if (result.status === 'interrupted') return 'Interrupted';
+  if (result.status !== 'pending') return 'Failed';
+  return (
+    (
+      {
+        queued: 'Queued',
+        preparing: 'Preparing',
+        generating: 'Generating',
+        collecting: 'Collecting',
+        validating: 'Validating',
+        installing: 'Installing',
+        building: 'Building',
+        capturing: 'Capturing',
+        complete: 'Complete',
+      } as Record<string, string>
+    )[result.phase ?? ''] ?? 'Running'
+  );
+}
+
+export type QueueRow = PlannedRun & { key: string | number; status: string };
+
+export function batchQueueRows(batch: BatchEntry, runs: RunEntry[]): QueueRow[] | undefined {
+  const byId = new Map(runs.map(({ result }) => [result.runId, result]));
+  return batch.manifest.trials?.map((trial, index) => {
+    const execution = batch.state.trials?.[trial.trialId]?.at(-1);
+    const run = execution && byId.get(execution.runId);
+    let status = 'Queued';
+    if (execution?.state === 'interrupted') status = 'Interrupted';
+    else if (run) status = runStatus(run);
+    else if (execution?.state === 'finished')
+      status = execution.status === 'rendered' ? 'Complete' : 'Failed';
+    else if (execution?.state === 'running') status = 'Generating';
+    return {
+      key: trial.trialId,
+      sequence: index + 1,
+      task: trial.taskId,
+      model: trial.modelId,
+      backend: trial.backend,
+      framework: trial.framework,
+      attempt: trial.attempt,
+      status,
+    };
+  });
 }
