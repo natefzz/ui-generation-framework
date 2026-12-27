@@ -1,6 +1,7 @@
+import type { AddressInfo } from 'node:net';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createRequire } from 'node:module';
@@ -23,12 +24,13 @@ test(
         },
       ],
       checkAgent: async () => 'ready',
-      execute: async () => ({}),
+      execute: async (options) =>
+        JSON.parse(await readFile(join(root, '.runs', options.runId!, 'result.json'), 'utf8')),
     });
     const backend = createWorkbenchServer(controller);
-    await new Promise((resolve) => backend.listen(0, '127.0.0.1', resolve));
+    await new Promise<void>((resolve) => backend.listen(0, '127.0.0.1', resolve));
     const previous = process.env.BENCH_API_URL;
-    process.env.BENCH_API_URL = `http://127.0.0.1:${backend.address().port}`;
+    process.env.BENCH_API_URL = `http://127.0.0.1:${(backend.address() as AddressInfo).port}`;
     const viewer = fileURLToPath(new URL('../../web/', import.meta.url));
     const require = createRequire(join(viewer, 'package.json'));
     const vite = await import(pathToFileURL(require.resolve('vite')).href);
@@ -45,7 +47,7 @@ test(
       const built = await vite.preview({ ...config, preview: { host: '127.0.0.1', port: 0 } });
       frontends.push(built);
       for (const [index, frontend] of frontends.entries()) {
-        const base = `http://127.0.0.1:${frontend.httpServer.address().port}`;
+        const base = `http://127.0.0.1:${(frontend.httpServer!.address() as AddressInfo).port}`;
         assert.equal((await fetch(base + '/')).status, 200);
         if (index === 0) assert.equal((await fetch(base + '/src/main.tsx')).status, 200);
         const body = {

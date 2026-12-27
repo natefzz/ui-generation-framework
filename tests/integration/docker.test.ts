@@ -1,3 +1,4 @@
+import type { AddressInfo } from 'node:net';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -5,7 +6,7 @@ import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { runBatch } from '../../src/core/batch.ts';
-import { toolModel } from '../helpers/tool-model.mjs';
+import { toolModel } from '../helpers/tool-model.ts';
 
 test(
   'real Harbor Job Batch generation, independent Docker validation, resume does not repeat completed failures',
@@ -36,7 +37,7 @@ test(
         }),
       );
     });
-    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     try {
       await mkdir(join(root, 'tasks'));
       for (const name of ['a', 'b'])
@@ -47,7 +48,7 @@ test(
         settings: {
           model: id,
           apiKey: 'integration-private-key',
-          url: `http://127.0.0.1:${server.address().port}/v1/chat/completions`,
+          url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1/chat/completions`,
           timeoutMs: 5000,
         },
       }));
@@ -102,7 +103,7 @@ test(
         provider: 'fixture',
         settings: {
           model: 'benchmark-mock',
-          url: `http://host.docker.internal:${mock.server.address().port}/v1/chat/completions`,
+          url: `http://host.docker.internal:${(mock.server.address() as AddressInfo).port}/v1/chat/completions`,
           timeoutMs: 30000,
           maxTokens: 2048,
         },
@@ -125,14 +126,14 @@ test(
       assert.equal(state.summary.results.rendered, 8, JSON.stringify(state));
       assert.ok(state.harborJobs[0].id);
       for (const executions of Object.values(state.trials)) {
-        const result = JSON.parse(await readFile(join(root, '.runs', executions[0].runId, 'result.json')));
+        const result = JSON.parse(
+          await readFile(join(root, '.runs', executions[0].runId, 'result.json'), 'utf8'),
+        );
         assert.ok(result.harbor.trialId);
         assert.ok(result.agent.actionCount >= 1);
         assert.ok(result.agent.iterationCount >= 1);
         assert.equal(await readFile(join(result.outputDir, 'workspace/src/App.jsx'), 'utf8'), content);
-        const events = (await readFile(join(result.outputDir, 'agent-events.jsonl'), 'utf8'))
-          .trim()
-          .split('\n');
+        const events = (await readFile(join(result.outputDir, 'events.jsonl'), 'utf8')).trim().split('\n');
         assert.ok(events.some((line) => Buffer.byteLength(line) > 65536));
         for (const line of events) JSON.parse(line);
       }
@@ -150,11 +151,12 @@ test(
   { skip: process.env.BENCH_DOCKER_TESTS !== '1', timeout: 120000 },
   async () => {
     const root = await mkdtemp(join(tmpdir(), 'harbor-cancel-resume-'));
-    let notifyStarted, release;
-    const started = new Promise((resolve) => {
+    let notifyStarted!: () => void;
+    let release!: () => void;
+    const started = new Promise<void>((resolve) => {
       notifyStarted = resolve;
     });
-    const hold = new Promise((resolve) => {
+    const hold = new Promise<void>((resolve) => {
       release = resolve;
     });
     let calls = 0;
@@ -177,7 +179,7 @@ test(
         }),
       );
     });
-    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     try {
       await mkdir(join(root, 'tasks'));
       await writeFile(join(root, 'tasks/a.json'), JSON.stringify({ id: 'a', spec: 'Build a page' }));
@@ -187,7 +189,7 @@ test(
           provider: 'fixture',
           settings: {
             model: 'mock',
-            url: `http://127.0.0.1:${server.address().port}/v1/chat/completions`,
+            url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1/chat/completions`,
             timeoutMs: 60000,
           },
         },

@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import babel from '@rolldown/plugin-babel';
 import tailwindcss from '@tailwindcss/vite';
-import { defineConfig, loadEnv } from 'vite';
+import { defineConfig, loadEnv, searchForWorkspaceRoot } from 'vite';
 
 const require = createRequire(import.meta.url);
 const projectDir = fileURLToPath(new URL('.', import.meta.url));
@@ -15,7 +15,16 @@ export default defineConfig(({ mode }) => {
   const proxy = { '/api': { target, changeOrigin: false } };
   return {
     plugins: [react(), babel({ plugins: [require.resolve('babel-plugin-react-compiler')] }), tailwindcss()],
-    server: { host: 'localhost', proxy },
+    server: {
+      host: 'localhost',
+      proxy,
+      fs: {
+        allow: [
+          searchForWorkspaceRoot(projectDir),
+          fileURLToPath(new URL('../src/core/eventRecords.ts', import.meta.url)),
+        ],
+      },
+    },
     preview: { host: 'localhost', proxy },
   };
 });

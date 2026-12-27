@@ -1,6 +1,7 @@
+import { rawAgentEvent } from '../core/eventRecords.ts';
 import { writeAgentEvent } from './agentEvents.ts';
 import { cp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
-import { dirname, join, posix } from 'node:path';
+import { basename, dirname, join, posix } from 'node:path';
 
 import type { Message } from '../core/prompt.ts';
 import { providerExtraBody } from '../models/parameters.ts';
@@ -14,7 +15,7 @@ import {
 } from '../runtime/environment.ts';
 import { startRuntime, type RuntimeSession, type RuntimeExecResult } from '../runtime/harbor.ts';
 import { GenerationError, type AgentSummary } from './types.ts';
-import type { EventWriter } from '../core/events.ts';
+import { EventWriter } from '../core/events.ts';
 import { parse } from 'dotenv';
 
 export function openHandsConnection(entry: ModelEntry): { model: string; baseUrl: string } {
@@ -79,7 +80,6 @@ export async function runAgent({
   await cp(join(outputDir, 'input/template'), workspace, { recursive: true });
   const helper = dependencyHelper(await readFile(join(workspace, 'package.json'), 'utf8'));
   await writeFile(join(workspace, '.benchmark-install.mjs'), helper);
-  await writeFile(join(outputDir, 'agent-events.jsonl'), '');
   const session =
     runtime ?? (await startRuntime(resolved, backend === 'openhands' ? 'agent' : 'claude', outputDir));
   const secret = modelEntry.settings.apiKey;
@@ -102,6 +102,8 @@ export async function runAgent({
   ].filter((value): value is string => Boolean(value));
   const redact = (text: string) =>
     privateKeys.reduce((text, key) => text.split(key).join('[REDACTED]'), text);
+  const eventWriter = events ?? new EventWriter(outputDir, basename(outputDir), backend, privateKeys);
+  const streamedEvents = new Map<string, number>();
   let log = '';
   let rawEvents = Promise.resolve();
   const started = Date.now();
@@ -144,8 +146,12 @@ export async function runAgent({
         log = (log + sanitized).slice(-2_000_000);
         if (line.startsWith('BENCH_EVENT_JSON=')) {
           try {
-            const record = JSON.parse(sanitized.slice('BENCH_EVENT_JSON='.length));
-            rawEvents = rawEvents.then(() => writeAgentEvent(outputDir, events, record));
+            const record = rawAgentEvent(JSON.parse(sanitized.slice('BENCH_EVENT_JSON='.length)));
+            if (record) {
+              const key = JSON.stringify(record);
+              streamedEvents.set(key, (streamedEvents.get(key) ?? 0) + 1);
+              rawEvents = rawEvents.then(() => writeAgentEvent(eventWriter, record));
+            }
           } catch {
             /* Non-event diagnostic output. */
           }
@@ -165,8 +171,20 @@ export async function runAgent({
       );
       if (artifacts.error) throw new Error(artifacts.error);
       for (const [name, content] of Object.entries(artifacts.files ?? {})) {
+        if (name === 'agent-events.jsonl') {
+          // Recover runner events that never reached the host output stream.
+          for (const line of redact(content).split('\n').filter(Boolean)) {
+            const record = rawAgentEvent(JSON.parse(line));
+            if (!record) continue;
+            const key = JSON.stringify(record);
+            const count = streamedEvents.get(key) ?? 0;
+            if (count) streamedEvents.set(key, count - 1);
+            else await writeAgentEvent(eventWriter, record);
+          }
+          continue;
+        }
         if (
-          !['agent-summary.json', 'agent-events.jsonl', 'agent-state-index.json'].includes(name) &&
+          !['agent-summary.json', 'agent-state-index.json'].includes(name) &&
           !/^agent-state\/[a-zA-Z0-9_./-]+$/.test(name)
         )
           continue;
@@ -209,6 +227,7 @@ export async function runAgent({
       for (const path of [
         'package.json',
         'vite.config.mjs',
+        'vite.config.ts',
         'index.html',
         'src/main.jsx',
         '.benchmark-install.mjs',

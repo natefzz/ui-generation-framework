@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTimeline, describeEntry } from '../src/lib/events.js';
+import { createTimeline, describeEntry } from '../src/lib/events.ts';
 
 const action = (overrides = {}) => ({
   eventType: 'ActionEvent',

@@ -1,3 +1,7 @@
+import type { IncomingMessage, ServerResponse, OutgoingHttpHeaders } from 'node:http';
+import { execute } from '../../src/core/run.ts';
+import { planBatch, validateBatchConfig } from '../../src/core/batchPlan.ts';
+import { environment } from '../helpers/environment.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, readFile, rm, appendFile } from 'node:fs/promises';
@@ -29,23 +33,32 @@ const input = {
   requestId: 'request-1234567890',
 };
 
-async function fixture(run) {
+type Controller = ReturnType<typeof createRunController>;
+type ExecuteOptions = Parameters<typeof execute>[0];
+interface Fixture {
+  root: string;
+  controller: Controller;
+  calls: ExecuteOptions[];
+  finishRun: () => void;
+}
+
+async function fixture(run: (fixture: Fixture) => Promise<void>) {
   const root = await mkdtemp(join(tmpdir(), 'viewer-launch-'));
   try {
     await mkdir(join(root, 'tasks'));
     await writeFile(join(root, 'tasks/demo.json'), JSON.stringify({ id: 'demo', spec: 'Build a task page' }));
-    let finishRun;
-    const gate = new Promise((resolve) => {
+    let finishRun!: () => void;
+    const gate = new Promise<void>((resolve) => {
       finishRun = resolve;
     });
-    const calls = [];
+    const calls: ExecuteOptions[] = [];
     const controller = createRunController(root, {
       loadModels: async () => [model],
       checkAgent: async () => 'ready',
       execute: async (options) => {
         calls.push(options);
         await gate;
-        const path = join(root, '.runs', options.runId, 'result.json');
+        const path = join(root, '.runs', options.runId!, 'result.json');
         const result = JSON.parse(await readFile(path, 'utf8'));
         result.status = 'rendered';
         result.phase = 'complete';
@@ -66,7 +79,15 @@ async function fixture(run) {
   }
 }
 
-async function request(controller, url, { method = 'GET', body, headers = {} } = {}) {
+async function request(
+  controller: Controller,
+  url: string,
+  {
+    method = 'GET',
+    body,
+    headers = {},
+  }: { method?: string; body?: unknown; headers?: Record<string, string> } = {},
+) {
   const req = Readable.from(
     body === undefined ? [] : [typeof body === 'string' ? body : JSON.stringify(body)],
   );
@@ -79,13 +100,18 @@ async function request(controller, url, { method = 'GET', body, headers = {} } =
       ...headers,
     },
   });
-  const chunks = [];
+  const chunks: Buffer[] = [];
   const res = new Writable({
     write(chunk, _encoding, callback) {
       chunks.push(Buffer.from(chunk));
       callback();
     },
-  });
+  }) as Writable & {
+    statusCode: number;
+    headers?: OutgoingHttpHeaders;
+    headersSent: boolean;
+    writeHead: (status: number, headers?: OutgoingHttpHeaders) => typeof res;
+  };
   res.writeHead = (status, headers) => {
     res.statusCode = status;
     res.headers = headers;
@@ -93,7 +119,7 @@ async function request(controller, url, { method = 'GET', body, headers = {} } =
     return res;
   };
   const complete = finished(res);
-  await handleRequest(req, res, controller);
+  await handleRequest(req as IncomingMessage, res as unknown as ServerResponse, controller);
   await complete;
   const text = Buffer.concat(chunks).toString('utf8');
   return { status: res.statusCode, text, json: () => JSON.parse(text) };
@@ -148,7 +174,7 @@ test('Launching a run immediately returns runId, duplicate submissions do not ca
     const again = await request(controller, '/api/runs', { method: 'POST', body: input });
     assert.equal(again.json().runId, runId);
     assert.equal(calls.length, 1);
-    assert.equal(calls[0].modelEntry.settings.apiKey, model.settings.apiKey);
+    assert.equal(calls[0].modelEntry?.settings.apiKey, model.settings.apiKey);
     assert.equal(calls[0].taskPath, join(root, input.task));
     const listed = await request(controller, '/api/runs');
     assert.equal(listed.json()[0].result.phase, 'queued');
@@ -185,8 +211,8 @@ test('One-shot and OpenHands launches forward the selected time limit without ch
       });
       assert.equal(response.status, 202, response.text);
       assert.equal(calls.length, 1);
-      assert.equal(calls[0].agentOptions.timeoutMs, 90000);
-      assert.equal(calls[0].modelEntry.settings.timeoutMs, model.settings.timeoutMs);
+      assert.equal(calls[0].agentOptions?.timeoutMs, 90000);
+      assert.equal(calls[0].modelEntry?.settings.timeoutMs, model.settings.timeoutMs);
     });
   }
 });
@@ -291,23 +317,30 @@ test('Unexpected runner errors save failure status and release the execution slo
 
 test('Batch launch supports idempotent submissions, prevents concurrent individual runs, and can be cancelled', async () => {
   await fixture(async ({ root }) => {
-    let release;
-    const gate = new Promise((resolve) => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
       release = resolve;
     });
-    let signal,
-      submittedConfig,
-      count = 0;
+    let signal: AbortSignal | undefined;
+    let submittedConfig: ReturnType<typeof validateBatchConfig> | undefined;
+    let count = 0;
     const controller = createRunController(root, {
       loadModels: async () => [model],
       checkAgent: async () => 'ready',
-      planBatch: async () => ({}),
+      planBatch: (config) => planBatch(config, { root, models: [model], environment }),
       runBatch: async (config, options) => {
-        submittedConfig = config;
+        submittedConfig = validateBatchConfig(config);
         count++;
-        signal = options.signal;
+        signal = options?.signal;
         await gate;
-        return {};
+        return {
+          batchId: submittedConfig.id,
+          status: 'finished',
+          updatedAt: new Date().toISOString(),
+          trials: {},
+          harborJobs: [],
+          summary: { planned: 0, queued: 0, running: 0, finished: 0, interrupted: 0, results: {} },
+        };
       },
     });
     const body = {
@@ -326,12 +359,14 @@ test('Batch launch supports idempotent submissions, prevents concurrent individu
       assert.equal((await request(controller, '/api/batches', { method: 'POST', body })).status, 202);
       assert.equal(count, 1);
       assert.equal(controller.activeBatchId, 'web-batch');
-      assert.equal(submittedConfig.agentOptions.timeoutMs, 90000);
+      assert.ok(submittedConfig);
+      assert.equal(submittedConfig.agentOptions?.timeoutMs, 90000);
       assert.equal((await request(controller, '/api/runs', { method: 'POST', body: input })).status, 409);
       assert.equal(
         (await request(controller, '/api/batches/web-batch/stop', { method: 'POST', body: {} })).status,
         202,
       );
+      assert.ok(signal);
       assert.equal(signal.aborted, true);
       assert.equal(
         (
@@ -346,5 +381,26 @@ test('Batch launch supports idempotent submissions, prevents concurrent individu
     } finally {
       release();
     }
+  });
+});
+
+test('One event file powers both activity API views', async () => {
+  await fixture(async ({ root, controller }) => {
+    const directory = join(root, '.runs', 'unified');
+    await mkdir(directory, { recursive: true });
+    const event = { requestNumber: 1, model: 'test-model' };
+    const record = {
+      schemaVersion: 2,
+      type: 'llm.request.started',
+      data: event,
+      agentEventType: 'ModelRequestEvent',
+    };
+    await writeFile(join(directory, 'result.json'), JSON.stringify({ runId: 'unified', status: 'rendered' }));
+    await writeFile(join(directory, 'prompt.json'), '{}');
+    await writeFile(join(directory, 'events.jsonl'), JSON.stringify(record) + '\n');
+    const activity = await request(controller, '/api/runs/unified/activity');
+    const agentActivity = await request(controller, '/api/runs/unified/agent-activity');
+    assert.deepEqual(activity.json().events, [record]);
+    assert.deepEqual(agentActivity.json().events, [{ eventType: 'ModelRequestEvent', event }]);
   });
 });

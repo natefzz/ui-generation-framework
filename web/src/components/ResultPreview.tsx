@@ -10,7 +10,7 @@ type Preview =
 function previewRunId(trace: RunTrace) {
   const id =
     trace.meta?.runId ??
-    trace.source?.match(/(?:^|[/\\])(?:\.runs|logs)[/\\]([^/\\]+)[/\\]agent-events\.jsonl$/)?.[1];
+    trace.source?.match(/(?:^|[/\\])(?:\.runs|logs)[/\\]([^/\\]+)[/\\](?:agent-)?events\.jsonl$/)?.[1];
   return id && /^[a-z0-9][a-z0-9._-]*$/i.test(id) ? id : undefined;
 }
 

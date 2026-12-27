@@ -22,7 +22,7 @@
     "format:check": "prettier --check src server scripts tests web/src web/scripts web/tests \"web/*.{js,ts,html}\" eslint.config.js package.json web/package.json",
     "lint": "eslint src server scripts tests eslint.config.js && bun run --cwd web lint",
     "typecheck": "tsc --noEmit && bun run --cwd web typecheck",
-    "test:core": "node --import=tsx --test \"tests/**/*.test.mjs\"",
+    "test:core": "node --import=tsx --test \"tests/**/*.test.ts\"",
     "test:web": "bun run --cwd web test",
     "test": "bun run test:web && bun run test:core",
     "check": "bun run format:check && bun run lint && bun run typecheck && bun run test"

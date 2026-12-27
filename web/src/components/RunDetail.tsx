@@ -1,7 +1,8 @@
+import { agentEventFromRecord, rawAgentEvent } from '../../../src/core/eventRecords.ts';
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api/client';
 import type { AgentEvent, EventRecord, RunEntry } from '../api/types';
-import { createTimeline, describeEntry } from '../lib/events.js';
+import { createTimeline, describeEntry } from '../lib/events.ts';
 import { modelSettings } from '../lib/modelCalls';
 import { toRunTrace } from '../lib/toSpans';
 import { Timeline } from './Timeline';
@@ -28,28 +29,26 @@ export function RunDetail({ entry, traceUrl }: { entry: RunEntry; traceUrl: stri
     const all: EventRecord[][] = [[], []];
     async function poll() {
       try {
-        await Promise.all(
-          [false, true].map(async (agent, index) => {
-            let more = true;
-            for (let pageNumber = 0; more && pageNumber < 20; pageNumber++) {
-              const page = await api.events(id, cursors[index], agent, controller.signal);
-              if (controller.signal.aborted) return;
-              if (page.cursor < cursors[index]) all[index] = [];
-              all[index].push(...page.events);
-              more = page.hasMore && page.cursor !== cursors[index];
-              cursors[index] = page.cursor;
-            }
-          }),
-        );
+        async function read(index: number) {
+          let more = true;
+          for (let pageNumber = 0; more && pageNumber < 20; pageNumber++) {
+            const page = await api.events(id, cursors[index], index === 1, controller.signal);
+            if (controller.signal.aborted) return;
+            if (page.cursor < cursors[index]) all[index] = [];
+            all[index].push(...page.events);
+            more = page.hasMore && page.cursor !== cursors[index];
+            cursors[index] = page.cursor;
+          }
+        }
+        await read(0);
+        const unified = all[0][0]?.schemaVersion === 2;
+        if (!unified && result.backend !== 'direct') await read(1);
         if (!controller.signal.aborted) {
-          setRecords([...all[0]]);
+          setRecords(all[0].filter((record) => record.agentOnly !== true));
           setAgentRecords(
-            all[1].filter(
-              (record): record is AgentEvent =>
-                typeof record.eventType === 'string' &&
-                typeof record.event === 'object' &&
-                record.event !== null,
-            ),
+            unified
+              ? all[0].flatMap((record) => agentEventFromRecord(record) ?? [])
+              : all[1].flatMap((record) => rawAgentEvent(record) ?? []),
           );
           setEventError('');
         }
@@ -64,7 +63,7 @@ export function RunDetail({ entry, traceUrl }: { entry: RunEntry; traceUrl: stri
       controller.abort();
       clearTimeout(timer);
     };
-  }, [id]);
+  }, [id, result.backend]);
 
   const trace = useMemo(() => {
     const parsed = toRunTrace(agentRecords);
@@ -80,7 +79,7 @@ export function RunDetail({ entry, traceUrl }: { entry: RunEntry; traceUrl: stri
         framework: result.framework,
         backend: result.backend,
       },
-      source: `${id}/agent-events.jsonl`,
+      source: `${id}/events.jsonl`,
       runModelConfig: modelSettings(result.agent?.appliedParameters),
     };
   }, [
@@ -143,13 +142,11 @@ export function RunDetail({ entry, traceUrl }: { entry: RunEntry; traceUrl: stri
         hidden={tab !== 'activity'}
       >
         <div className='flex flex-wrap items-center gap-2 [&_button]:rounded-md [&_button]:border [&_button]:border-zinc-300 [&_button]:bg-white [&_button]:px-[.65rem] [&_button]:py-[.4rem] [&_button]:text-xs [&_a]:cursor-pointer [&_a]:rounded-md [&_a]:border [&_a]:border-zinc-300 [&_a]:bg-white [&_a]:px-[.65rem] [&_a]:py-[.4rem] [&_a]:text-xs my-4'>
-          {['events', 'agent-events', 'build-log', 'install-log', 'preview-log', 'agent-log', 'manifest'].map(
-            (log) => (
-              <a key={log} href={`${path}/${log}`} target='_blank' rel='noopener noreferrer'>
-                {log} ↗
-              </a>
-            ),
-          )}
+          {['events', 'build-log', 'install-log', 'preview-log', 'agent-log', 'manifest'].map((log) => (
+            <a key={log} href={`${path}/${log}`} target='_blank' rel='noopener noreferrer'>
+              {log} ↗
+            </a>
+          ))}
           {traceUrl && (
             <a href={traceUrl} target='_blank' rel='noopener noreferrer'>
               Laminar ↗

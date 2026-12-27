@@ -1,11 +1,61 @@
+export interface EventContent {
+  type?: string;
+  text?: string;
+}
+
+export interface AgentEvent {
+  id?: string;
+  kind?: string;
+  tool_call_id?: string | null;
+  action_id?: string | null;
+  llm_response_id?: string | null;
+  tool_name?: string;
+  timestamp?: string;
+  iterationNumber?: number;
+  summary?: string | null;
+  simulated?: boolean;
+  source?: string;
+  type?: string;
+  code?: string;
+  message?: { model?: string; content?: EventContent[] } | string;
+  detail?: unknown;
+  error?: unknown;
+  action?: { command?: string; path?: string; file_text?: string; old_str?: string; new_str?: string } | null;
+  observation?: {
+    command?: string;
+    path?: string;
+    content?: string | EventContent[];
+    is_error?: boolean;
+    timeout?: boolean;
+    exit_code?: number;
+  };
+  llm_message?: { content?: string | EventContent[] };
+}
+
+interface EventRecord {
+  eventType: string;
+  event: AgentEvent;
+}
+
+export interface TimelineEntry {
+  id: number;
+  tool: boolean;
+  records: EventRecord[];
+  keys: Set<string>;
+  action?: AgentEvent;
+  observation?: AgentEvent;
+  error?: AgentEvent;
+  turn?: number;
+}
+
 // Interpret persisted SDK events without additional model calls.
 export function createTimeline(limit = 200) {
-  const entries = [];
-  const calls = new Map();
-  const turns = new Map();
+  const entries: TimelineEntry[] = [];
+  const calls = new Map<string, TimelineEntry>();
+  const turns = new Map<string, number>();
   let eventCount = 0;
   let toolCount = 0;
-  let iterationCount = null;
+  let iterationCount: number | null = null;
   let sequence = 0;
   return {
     entries,
@@ -18,8 +68,15 @@ export function createTimeline(limit = 200) {
     get iterationCount() {
       return iterationCount;
     },
-    add(record) {
-      if (record.type === 'sdk.event') record = record.data.record;
+    add(input: Record<string, unknown>) {
+      let record = input as {
+        type?: string;
+        timestamp?: string;
+        data?: Record<string, unknown>;
+        eventType?: string;
+        event?: AgentEvent;
+      };
+      if (record.type === 'sdk.event') record = record.data!.record as typeof record;
       else if (record.type)
         record = {
           eventType: 'BenchmarkEvent',
@@ -35,6 +92,7 @@ export function createTimeline(limit = 200) {
       const type = record.eventType ?? event.kind ?? 'UnknownEvent';
       if (
         type === 'AgentIterationEvent' &&
+        typeof event.iterationNumber === 'number' &&
         Number.isSafeInteger(event.iterationNumber) &&
         event.iterationNumber > (iterationCount ?? 0)
       ) {
@@ -45,8 +103,8 @@ export function createTimeline(limit = 200) {
         event.tool_call_id && `call:${event.tool_call_id}`,
         (type === 'ActionEvent' ? event.id : event.action_id) &&
           `action:${type === 'ActionEvent' ? event.id : event.action_id}`,
-      ].filter(Boolean);
-      let entry = tool && keys.map((key) => calls.get(key)).find(Boolean);
+      ].filter((key): key is string => Boolean(key));
+      let entry = tool ? keys.map((key) => calls.get(key)).find(Boolean) : undefined;
       if (!entry) {
         entry = { id: ++sequence, tool, records: [], keys: new Set() };
         entries.push(entry);
@@ -66,7 +124,7 @@ export function createTimeline(limit = 200) {
         entry.keys.add(key);
       }
       while (entries.length > limit) {
-        const removed = entries.shift();
+        const removed = entries.shift()!;
         for (const key of removed.keys) if (calls.get(key) === removed) calls.delete(key);
       }
       return entry;
@@ -77,13 +135,13 @@ export function createTimeline(limit = 200) {
 // eslint-disable-next-line no-control-regex -- Strip ANSI escape sequences from terminal output.
 const ansiEscape = /\u001b\[[0-?]*[ -/]*[@-~]/g;
 
-export function cleanOutput(value) {
+export function cleanOutput(value: unknown) {
   return String(value ?? '')
     .replace(ansiEscape, '')
     .replace(/\r/g, '');
 }
 
-function contentText(content) {
+function contentText(content: unknown) {
   if (typeof content === 'string') return content;
   return Array.isArray(content)
     ? content
@@ -93,7 +151,7 @@ function contentText(content) {
     : '';
 }
 
-export function displayPath(path) {
+export function displayPath(path: unknown) {
   const text = String(path ?? '').replaceAll('\\', '/');
   for (const marker of ['/agent-workspace/', '/workspace/']) {
     if (text.includes(marker)) return text.slice(text.lastIndexOf(marker) + marker.length);
@@ -101,21 +159,21 @@ export function displayPath(path) {
   return text;
 }
 
-const fileVerbs = {
+const fileVerbs: Record<string, string> = {
   create: 'Create',
   view: 'Read',
   str_replace: 'Edit',
   insert: 'Insert content into',
   undo_edit: 'Undo changes',
 };
-const fileResults = {
+const fileResults: Record<string, string> = {
   create: 'File created',
   view: 'File read',
   str_replace: 'Changes saved',
   insert: 'Content inserted',
   undo_edit: 'Changes reverted',
 };
-const eventNames = {
+const eventNames: Record<string, string> = {
   BenchmarkEvent: 'Execution record',
   AgentIterationEvent: 'Agent Iteration',
   SystemPromptEvent: 'Initialize instructions and tools',
@@ -125,13 +183,13 @@ const eventNames = {
   ObservationEvent: 'Tool result',
 };
 
-function readableSummary(event) {
+function readableSummary(event: AgentEvent) {
   const text = typeof event.summary === 'string' ? event.summary.trim() : '';
   if (!text || /^(?:[\w.-]+\s*:\s*\{|\{)/.test(text)) return '';
   return text.replace(/\s+/g, ' ').slice(0, 220);
 }
 
-function terminalTitle(command) {
+function terminalTitle(command: string) {
   if (/\b(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?build\b|\bvite\s+build\b/.test(command)) return 'Build project';
   if (/\b(?:npm|pnpm|yarn|bun)\s+(?:install|add)\b|\.benchmark-install\.mjs\b/.test(command))
     return 'Install dependencies';
@@ -146,28 +204,25 @@ function terminalTitle(command) {
 const outputError =
   /^(?:[\w.]*Error:|Traceback \(most recent call last\):|npm (?:ERR!|error)\b|error TS\d+:|ERROR:)/m;
 
-function eventSource({ eventType, event }) {
+function eventSource({ eventType, event }: EventRecord): 'model' | 'platform' {
+  const message = typeof event.message === 'object' ? event.message : undefined;
   // Request telemetry and runtime setup are orchestrated by the platform.
   if (['ActionEvent', 'ObservationEvent', 'AgentErrorEvent'].includes(eventType)) return 'model';
   if (eventType === 'MessageEvent' && event.source === 'agent') return 'model';
-  if (
-    eventType === 'ClaudeRawEvent' &&
-    event.type === 'assistant' &&
-    event.message?.model !== '<synthetic>'
-  ) {
+  if (eventType === 'ClaudeRawEvent' && event.type === 'assistant' && message?.model !== '<synthetic>') {
     return 'model';
   }
   if (
     eventType === 'ClaudeRawEvent' &&
     event.type === 'user' &&
-    Array.isArray(event.message?.content) &&
-    event.message.content.some((block) => block?.type === 'tool_result')
+    Array.isArray(message?.content) &&
+    message.content.some((block) => block?.type === 'tool_result')
   )
     return 'model';
   return 'platform';
 }
 
-export function describeEntry(entry, running = false) {
+export function describeEntry(entry: TimelineEntry, running = false) {
   const first = entry.records[0];
   const event = entry.action ?? first.event;
   const action = event.action ?? {};
@@ -187,16 +242,18 @@ export function describeEntry(entry, running = false) {
         : `Call ${tool || 'tool'}`);
   if (!entry.tool)
     title =
-      first.eventType === 'BenchmarkEvent' ? event.summary : (eventNames[first.eventType] ?? first.eventType);
+      first.eventType === 'BenchmarkEvent'
+        ? (event.summary ?? first.eventType)
+        : (eventNames[first.eventType] ?? first.eventType);
   if (first.eventType === 'AgentIterationEvent') title = `Iteration ${event.iterationNumber}`;
-  const stopped = !entry.tool && ['MaxIterationsReached', 'MaxBudgetReached'].includes(event.code);
+  const stopped = !entry.tool && ['MaxIterationsReached', 'MaxBudgetReached'].includes(event.code ?? '');
   if (stopped)
     title = event.code === 'MaxIterationsReached' ? 'Iteration limit reached' : 'Usage limit reached';
   const failed = Boolean(
     entry.error ||
     returned?.is_error ||
     returned?.timeout ||
-    (Number.isInteger(returned?.exit_code) && returned.exit_code !== 0),
+    (Number.isInteger(returned?.exit_code) && returned?.exit_code !== 0),
   );
   const status = !entry.tool
     ? stopped
@@ -249,7 +306,7 @@ export function describeEntry(entry, running = false) {
           : contentText(event.llm_message?.content));
   const input = tool === 'terminal' ? command : path || '';
   const ended = entry.error?.timestamp ?? entry.observation?.timestamp;
-  const start = Date.parse(entry.action?.timestamp);
+  const start = Date.parse(entry.action?.timestamp ?? '');
   const duration = ended && Number.isFinite(start) ? Date.parse(ended) - start : NaN;
   return {
     title,

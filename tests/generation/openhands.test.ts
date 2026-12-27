@@ -1,3 +1,5 @@
+import { agentEventFromRecord } from '../../src/core/eventRecords.ts';
+import type { RuntimeSession } from '../../src/runtime/harbor.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, writeFile, rm, cp, symlink, mkdir, readdir } from 'node:fs/promises';
@@ -12,7 +14,7 @@ import { createMessages, validateTask } from '../../src/core/prompt.ts';
 import { execute } from '../../src/core/run.ts';
 import { renderProject } from '../../src/validation/render.ts';
 import { command } from '../../src/runtime/process.ts';
-import { environment } from '../helpers/environment.mjs';
+import { environment } from '../helpers/environment.ts';
 
 const entry = {
   id: 'test',
@@ -30,7 +32,7 @@ const entry = {
 };
 const task = validateTask({ id: 'agent-test', spec: 'Build a test page' });
 
-async function withSDKFixture(mode, run) {
+async function withSDKFixture(mode: string, run: (directory: string) => Promise<void>) {
   const directory = await mkdtemp(join(tmpdir(), 'openhands-protocol-'));
   const saved = Object.fromEntries(
     ['PYTHONPATH', 'OPENHANDS_PYTHON', 'TEST_OPENHANDS_MODE'].map((key) => [key, process.env[key]]),
@@ -54,7 +56,7 @@ async function withSDKFixture(mode, run) {
   }
 }
 
-async function generate(directory, options = { maxIterations: 4, timeoutMs: 5000 }) {
+async function generate(directory: string, options = { maxIterations: 4, timeoutMs: 5000 }) {
   await mkdir(join(directory, 'input'), { recursive: true });
   await cp(new URL('../../templates/react/', import.meta.url), join(directory, 'input/template'), {
     recursive: true,
@@ -71,36 +73,48 @@ async function generate(directory, options = { maxIterations: 4, timeoutMs: 5000
 }
 
 // Exercise the real worker protocol explicitly, without enabling a production host fallback.
-class ProtocolRuntime {
-  constructor(directory) {
-    this.directory = directory;
+class ProtocolRuntime implements RuntimeSession {
+  private workerWorkspace: string;
+  private artifacts: string;
+  constructor(directory: string) {
     this.workerWorkspace = join(directory, 'worker-workspace');
     this.artifacts = join(directory, 'worker-artifacts');
   }
-  async request(op, data, onLine) {
+  async request<T = Record<string, unknown>>(
+    op: string,
+    data: Record<string, unknown> = {},
+    onLine?: (line: string) => void,
+  ): Promise<T> {
+    return (await this.respond(op, data, onLine)) as T;
+  }
+  private async respond(
+    op: string,
+    data: Record<string, unknown>,
+    onLine?: (line: string) => void,
+  ): Promise<unknown> {
     if (op === 'upload') {
-      await cp(data.source, this.workerWorkspace, { recursive: true });
+      await cp(String(data.source), this.workerWorkspace, { recursive: true });
       return {};
     }
     if (op === 'exec') {
-      const input = JSON.parse(data.input);
+      const input = JSON.parse(String(data.input));
       input.workspace = this.workerWorkspace;
       input.outputDir = this.artifacts;
       return command('python3', [fileURLToPath(new URL('../../agents/run_openhands.py', import.meta.url))], {
         input: JSON.stringify(input),
-        timeoutMs: data.timeoutMs,
+        timeoutMs: Number(data.timeoutMs),
         env: { ...process.env },
         onLine,
       });
     }
     if (op === 'agentArtifacts') {
-      const files = {};
+      const files: Record<string, string> = {};
       for (const name of ['agent-summary.json', 'agent-events.jsonl'])
         files[name] = await readFile(join(this.artifacts, name), 'utf8');
       return { files };
     }
     if (op === 'snapshot') {
-      const files = {};
+      const files: Record<string, string> = {};
       const visit = async (prefix = '') => {
         for (const entry of await readdir(join(this.workerWorkspace, prefix), { withFileTypes: true })) {
           const path = prefix + entry.name;
@@ -148,18 +162,19 @@ test('Real Python worker in stdin/events/artifact pipeline works, logs contain n
     assert.equal(generated.summary.actionCount, 1);
     assert.equal(generated.summary.iterationCount, 1);
     assert.equal(generated.summary.observationCount, 1);
-    assert.equal(generated.summary.metrics.accumulated_cost, 0);
-    assert.equal(generated.summary.appliedParameters.stream, true);
-    assert.equal(generated.summary.appliedParameters.maxOutputTokens, 32000);
-    assert.equal(generated.summary.appliedParameters.reasoning_effort, 'medium');
-    assert.equal(generated.summary.appliedParameters.transportRetries, 2);
-    for (const file of ['agent-summary.json', 'agent-events.jsonl', 'agent.log']) {
+    assert.equal(generated.summary.metrics?.accumulated_cost, 0);
+    assert.equal(generated.summary.appliedParameters?.stream, true);
+    assert.equal(generated.summary.appliedParameters?.maxOutputTokens, 32000);
+    assert.equal(generated.summary.appliedParameters?.reasoning_effort, 'medium');
+    assert.equal(generated.summary.appliedParameters?.transportRetries, 2);
+    for (const file of ['agent-summary.json', 'events.jsonl', 'agent.log']) {
       assert.ok(!(await readFile(join(directory, file), 'utf8')).includes(entry.settings.apiKey));
     }
-    const events = (await readFile(join(directory, 'agent-events.jsonl'), 'utf8'))
+    await assert.rejects(readFile(join(directory, 'agent-events.jsonl')), { code: 'ENOENT' });
+    const events = (await readFile(join(directory, 'events.jsonl'), 'utf8'))
       .trim()
       .split('\n')
-      .map((line) => JSON.parse(line));
+      .flatMap((line) => agentEventFromRecord(JSON.parse(line)) ?? []);
     assert.ok(events.some((event) => event.eventType === 'WorkerReadyEvent'));
     assert.deepEqual(
       events.filter((event) => event.eventType !== 'WorkerReadyEvent').map((event) => event.eventType),
@@ -185,7 +200,7 @@ test('iteration limit, SDK errors and overall timeouts have distinct stop reason
         timeoutMs: mode === 'timeout' ? 500 : 5000,
       });
       assert.equal(generated.summary.stopReason, expected);
-      if (expected === 'timeout') assert.equal(generated.summary.metrics.accumulated_cost, 0);
+      if (expected === 'timeout') assert.equal(generated.summary.metrics?.accumulated_cost, 0);
       assert.ok(!JSON.stringify(generated.summary).includes(entry.settings.apiKey));
     });
   }
@@ -237,7 +252,7 @@ test('runner puts agent artifacts into a clean template, preserves the stop reas
     });
     try {
       assert.equal(result.backend, 'openhands');
-      assert.equal(result.agent.stopReason, 'finished');
+      assert.equal(result.agent?.stopReason, 'finished');
       assert.equal(result.phase, result.status === 'rendered' ? 'complete' : 'capturing');
       assert.ok(result.startedAt && result.updatedAt && result.finishedAt);
       const agentBuild = spawnSync('npm', ['run', 'build'], {

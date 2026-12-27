@@ -1,8 +1,10 @@
+import type { PlanSelection } from '../src/lib/executionPlan.ts';
+import type { BatchEntry, RunEntry } from '../src/api/types.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { executionPlanPage } from '../src/lib/executionPlan.ts';
 
-const selection = {
+const selection: PlanSelection = {
   tasks: [
     { path: 'a', id: 'Task A' },
     { path: 'b', id: 'Task B' },
@@ -47,7 +49,7 @@ test('execution preview matches backend planning order and numbers independent a
 });
 
 test('large plans paginate without gaps and clamp the page after a selection shrinks', () => {
-  const large = {
+  const large: PlanSelection = {
     ...selection,
     tasks: Array.from({ length: 100 }, (_, i) => ({ path: `${i}`, id: `Task ${i}` })),
     models: [{ id: 'Model A' }],
@@ -63,7 +65,7 @@ test('large plans paginate without gaps and clamp the page after a selection shr
   assert.equal(second.rows[0].sequence, 51);
   assert.equal(last.pageCount, 200);
   assert.equal(last.rows[0].sequence, 9951);
-  assert.equal(last.rows.at(-1).sequence, 10000);
+  assert.equal(last.rows.at(-1)!.sequence, 10000);
   assert.equal(executionPlanPage(selection, 199).page, 0);
 });
 
@@ -85,27 +87,63 @@ test('incomplete, invalid or oversized plans produce no runnable rows', () => {
 
 test('submitted rows follow the manifest and use trial IDs to resolve the latest attempt', async () => {
   const { batchQueueRows } = await import('../src/lib/executionPlan.ts');
-  const trial = { taskId: 'daily-task-manager', modelId: 'model', backend: 'direct', framework: 'react' };
-  const batch = {
+  const trial = {
+    taskPath: 'task.json',
+    taskId: 'daily-task-manager',
+    modelId: 'model',
+    backend: 'direct' as const,
+    framework: 'react' as const,
+  };
+  const batch: BatchEntry = {
     manifest: {
+      batchId: 'fixture',
+      createdAt: '2026-12-01T00:00:00Z',
+      config: {
+        id: 'fixture',
+        nAttempts: 2,
+        concurrency: 1,
+        agentOptions: { maxIterations: 20, timeoutMs: 90000 },
+        tasks: ['task.json'],
+        models: ['model'],
+        backends: ['direct'],
+        frameworks: ['react'],
+      },
       trials: [
         { ...trial, trialId: 'second', attempt: 2 },
         { ...trial, trialId: 'first', attempt: 1 },
       ],
     },
     state: {
+      status: 'running',
+      summary: { planned: 2, queued: 0, running: 1, finished: 1, interrupted: 0, results: { rendered: 1 } },
       trials: {
-        first: [{ runId: 'one', state: 'finished', status: 'rendered' }],
+        first: [{ execution: 1, runId: 'one', state: 'finished', status: 'rendered' }],
         second: [
-          { runId: 'old', state: 'interrupted' },
-          { runId: 'new', state: 'running' },
+          { execution: 1, runId: 'old', state: 'interrupted' },
+          { execution: 2, runId: 'new', state: 'running' },
         ],
       },
     },
   };
-  const rows = batchQueueRows(batch, [{ result: { runId: 'new', status: 'pending', phase: 'building' } }]);
+  const rows = batchQueueRows(batch, [
+    {
+      result: {
+        execution: 2,
+        runId: 'new',
+        taskId: trial.taskId,
+        framework: 'react',
+        backend: 'direct',
+        model: 'model',
+        status: 'pending',
+        phase: 'building',
+      },
+      canPreview: false,
+      spec: 'Fixture',
+      logs: { build: false },
+    } satisfies RunEntry,
+  ]);
   assert.deepEqual(
-    rows.map((row) => [row.key, row.attempt, row.status]),
+    rows!.map((row) => [row.key, row.attempt, row.status]),
     [
       ['second', 2, 'Building'],
       ['first', 1, 'Complete'],

@@ -8,7 +8,7 @@ import { GenerationError } from '../../src/generation/types.ts';
 import { InfrastructureError } from '../../src/runtime/environment.ts';
 import { planBatch, validateBatchConfig } from '../../src/core/batchPlan.ts';
 import { refreshBatch } from '../../src/core/batch.ts';
-import { environment } from '../helpers/environment.mjs';
+import { environment } from '../helpers/environment.ts';
 
 const model = {
   id: 'fixture',
@@ -20,7 +20,7 @@ const model = {
     timeoutMs: 1000,
   },
 };
-async function fixture(run) {
+async function fixture(run: (root: string) => Promise<void>) {
   const root = await mkdtemp(join(tmpdir(), 'bench-pipeline-'));
   try {
     await mkdir(join(root, 'tasks'));
@@ -34,7 +34,7 @@ async function fixture(run) {
 
 test('Immutable manifest saves conditions without credentials; duplicate run ID cannot overwrite', async () => {
   await fixture(async (root) => {
-    const options = {
+    const options: Parameters<typeof execute>[0] = {
       root,
       runId: 'immutable-test',
       taskPath: join(root, 'tasks/a.json'),
@@ -55,7 +55,7 @@ test('Immutable manifest saves conditions without credentials; duplicate run ID 
     assert.equal(result.status, 'format_error');
     assert.equal(result.submissionStatus, 'invalid');
     assert.equal(result.generationStopReason, 'completed');
-    assert.equal(result.usage.total_tokens, 5);
+    assert.equal(result.usage?.total_tokens, 5);
     const manifest = await readFile(join(result.outputDir, 'manifest.json'), 'utf8');
     assert.ok(!manifest.includes(model.settings.apiKey));
     const { sources } = JSON.parse(manifest).provenance;
@@ -68,7 +68,7 @@ test('Immutable manifest saves conditions without credentials; duplicate run ID 
     const events = (await readFile(join(result.outputDir, 'events.jsonl'), 'utf8'))
       .trim()
       .split('\n')
-      .map(JSON.parse);
+      .map((line) => JSON.parse(line));
     assert.deepEqual(
       events.map((event) => event.sequence),
       events.map((_, index) => index + 1),
@@ -160,7 +160,7 @@ test('reaches iteration limit in Agent can still submit, final validation preser
     assert.equal(result.status, 'rendered');
     assert.equal(result.generationStopReason, 'iteration_limit');
     assert.equal(result.submissionStatus, 'valid');
-    const diff = JSON.parse(await readFile(join(result.outputDir, 'source-diff.json')));
+    const diff = JSON.parse(await readFile(join(result.outputDir, 'source-diff.json'), 'utf8'));
     assert.deepEqual(diff.added, ['src/App.jsx']);
   });
 });
@@ -202,7 +202,7 @@ test('Resume recognizes all terminal states, including format_error, regardless 
       },
       { root, models: [model], environment },
     );
-    const state = JSON.parse(await readFile(join(root, '.batches/resume/state.json')));
+    const state = JSON.parse(await readFile(join(root, '.batches/resume/state.json'), 'utf8'));
     const trial = manifest.trials[0];
     await mkdir(join(root, '.runs/completed'), { recursive: true });
     await writeFile(join(root, '.runs/completed/result.json'), JSON.stringify({ status: 'format_error' }));
@@ -227,8 +227,8 @@ test('A cancelled run does not interrupt another execution of the same batch pla
       { root, models: [model], environment },
     );
     const cancellation = new AbortController();
-    const calls = [];
-    const options = {
+    const calls: string[] = [];
+    const options: Parameters<typeof execute>[0] = {
       root,
       taskPath: join(root, 'tasks/a.json'),
       framework: 'react',

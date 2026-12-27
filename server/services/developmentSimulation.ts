@@ -102,7 +102,7 @@ function previewHtml(taskId: string, spec: string) {
 }
 
 async function simulateGeneration(context: GenerationContext, backend: Backend, signal?: AbortSignal) {
-  const { events, outputDir, messages, model } = context;
+  const { events, messages, model } = context;
   const agent = backend !== 'direct';
   const claude = backend === 'claude-code';
   const usage = { prompt_tokens: 420, completion_tokens: 260, total_tokens: 680 };
@@ -110,7 +110,7 @@ async function simulateGeneration(context: GenerationContext, backend: Backend, 
   const files = sampleFiles(context.framework, context.task.id, context.task.spec);
   async function emit(eventType: string, data: Record<string, unknown> = {}) {
     const event = { ...data, timestamp: new Date().toISOString(), simulated: true };
-    await writeAgentEvent(agent ? outputDir : undefined, events, { eventType, event });
+    await writeAgentEvent(events, { eventType, event });
   }
 
   if (agent) {

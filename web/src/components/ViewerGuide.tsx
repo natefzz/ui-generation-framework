@@ -522,16 +522,16 @@ const sections: GuideSection[] = [
       {
         label: 'Logs, model, and framework',
         source:
-          '`agent-events.jsonl` → first `timestamp` · `result.json` → `taskId`, `runId`, `model`, `backend`',
+          '`events.jsonl` → first agent event timestamp · `result.json` → `taskId`, `runId`, `model`, `backend`',
         explanation:
           'The sidebar lists runs from newest to oldest and shows the model and framework when recorded. The status dot indicates the outcome. The browser remembers the selected log and event.',
       },
       {
         label: 'Source',
-        source: 'Original `agent-events.jsonl` path',
+        source: 'Original run event log path',
         references: ['claudeLogs', 'openHandsLogs'],
         explanation:
-          'The path to the log used to build the trace. Each JSONL record contains an `eventType` and its `event` payload. The runner writes model timing and usage to the same file.',
+          'The path to the log used to build the trace. Agent entries carry the runner event type and payload, including model timing and usage.',
       },
     ],
   },

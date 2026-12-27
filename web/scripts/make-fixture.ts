@@ -1,7 +1,7 @@
 /**
- * Build a timeline fixture from a real OpenHands run log.
+ * Build a timeline fixture from a run event log.
  *
- *   bun scripts/make-fixture.ts <path/to/agent-events.jsonl> [name]
+ *   bun scripts/make-fixture.ts <path/to/events.jsonl> [name]
  *
  * Writes src/fixtures/<name>.json (default name: sample).
  */
@@ -12,7 +12,7 @@ import { parseJsonl, toRunTrace, type RunTrace } from '../src/lib/toSpans.ts';
 
 const [input, nameArg] = process.argv.slice(2);
 if (!input) {
-  console.error('usage: bun scripts/make-fixture.ts <agent-events.jsonl> [name]');
+  console.error('usage: bun scripts/make-fixture.ts <events.jsonl> [name]');
   process.exit(1);
 }
 

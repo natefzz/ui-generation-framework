@@ -1,3 +1,6 @@
+import { EventWriter } from '../../src/core/events.ts';
+import { validateTask } from '../../src/core/prompt.ts';
+import { environment } from '../helpers/environment.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -6,12 +9,17 @@ import { join } from 'node:path';
 import { directGenerator } from '../../src/generation/direct.ts';
 
 const content = '### FILE: index.html\n```html\n<h1>Hello</h1>\n```';
-function generationContext(outputDir, modelTimeout, timeLimit, retries = 0) {
+function generationContext(outputDir: string, modelTimeout: number, timeLimit: number, retries = 0) {
   return {
     outputDir,
+    runId: 'timeout-fixture',
+    task: validateTask({ id: 'timeout-fixture', spec: 'Build a page' }),
+    environment,
     framework: 'vanilla',
-    messages: [{ role: 'user', content: 'Build a page' }],
+    messages: [{ role: 'user' as const, content: 'Build a page' }],
     model: {
+      id: 'fixture',
+      provider: 'fixture',
       settings: {
         url: 'https://example.invalid/v1/chat/completions',
         model: 'fixture',
@@ -20,7 +28,7 @@ function generationContext(outputDir, modelTimeout, timeLimit, retries = 0) {
       },
     },
     budget: { maxIterations: 20, timeoutMs: timeLimit },
-    events: { emit: async () => {}, redact: (value) => value },
+    events: new EventWriter(outputDir, 'timeout-fixture', 'direct'),
   };
 }
 
@@ -28,7 +36,7 @@ test('One-shot uses the run time limit even when the model configuration has a s
   context.mock.method(
     globalThis,
     'fetch',
-    (_url, { signal }) =>
+    (_url: string | URL | Request, { signal }: { signal: AbortSignal }) =>
       new Promise((resolve, reject) => {
         const timer = setTimeout(() => resolve(Response.json({ choices: [{ message: { content } }] })), 20);
         signal.addEventListener(
@@ -57,7 +65,7 @@ test('One-shot aborts at the selected time limit when the model allows longer', 
   context.mock.method(
     globalThis,
     'fetch',
-    (_url, { signal }) =>
+    (_url: string | URL | Request, { signal }: { signal: AbortSignal }) =>
       new Promise((resolve, reject) => {
         const timer = setTimeout(() => resolve(Response.json({ choices: [] })), 1000);
         signal.addEventListener(

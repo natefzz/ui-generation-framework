@@ -6,12 +6,12 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createMessages, validateTask } from '../../src/core/prompt.ts';
-import { environment } from '../helpers/environment.mjs';
+import { environment } from '../helpers/environment.ts';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const taskPath = join(root, 'tasks/example.json');
 
-function cli(file, args, input) {
+function cli(file: string, args: string[], input?: string) {
   return spawnSync(process.execPath, ['--import=tsx', join(root, 'src/cli', file), ...args], {
     cwd: root,
     encoding: 'utf8',

@@ -4,9 +4,10 @@ import { collectModelCalls, modelTimeSummary } from '../src/lib/modelCalls.ts';
 import { parseTimestamp } from '../src/lib/toSpans.ts';
 import { checkTrace, timingCases } from '../scripts/traceChecks.ts';
 
-const event = (eventType, value) => ({ eventType, event: value });
-const collect = (events) => collectModelCalls(events, parseTimestamp).calls;
-const at = (seconds) => new Date(Date.UTC(2026, 11, 14) + seconds * 1000).toISOString();
+const event = (eventType: string, value: Record<string, unknown>) => ({ eventType, event: value });
+const collect = (events: Parameters<typeof collectModelCalls>[0]) =>
+  collectModelCalls(events, parseTimestamp).calls;
+const at = (seconds: number) => new Date(Date.UTC(2026, 11, 14) + seconds * 1000).toISOString();
 
 test('Request IDs pair concurrent calls despite duplicate and out-of-order responses', () => {
   const concurrent = collect([
@@ -142,17 +143,17 @@ for (const [name, count, duration] of Object.values(timingCases)) {
 test('Streamed text and a later timeout belong to one request', () => {
   const timeout = checkTrace(...timingCases.timeout);
   assert.equal(modelTimeSummary(timeout).inferred, 1);
-  assert.equal(timeout.modelCalls.at(-1).durationMs, 396096);
-  assert.equal(timeout.modelCalls.at(-1).status, 'error');
+  assert.equal(timeout.modelCalls!.at(-1)!.durationMs, 396096);
+  assert.equal(timeout.modelCalls!.at(-1)!.status, 'error');
   // Streamed text and the later timeout belong to ONE request, counted once.
-  assert.equal(timeout.spans.at(-2).modelCallId, timeout.spans.at(-1).modelCallId);
+  assert.equal(timeout.spans.at(-2)!.modelCallId, timeout.spans.at(-1)!.modelCallId);
   assert.equal(timeout.tokenUsage?.missingRequests, 1);
-  assert.equal(timeout.modelCalls.at(-1).usage, undefined);
+  assert.equal(timeout.modelCalls!.at(-1)!.usage, undefined);
 });
 
 test('Claude Code records tool parameters and complete token usage', () => {
   const claude = checkTrace(...timingCases.claude);
-  const claudeTools = claude.modelCalls[0].availableTools;
+  const claudeTools = claude.modelCalls![0].availableTools!;
   assert.deepEqual(
     claudeTools.map(({ name }) => name),
     ['Bash', 'Edit', 'Glob', 'Grep', 'Read', 'Write'],
@@ -163,7 +164,7 @@ test('Claude Code records tool parameters and complete token usage', () => {
 
 test('OpenHands exposes the browser tool catalogue', () => {
   const openHands = checkTrace(...timingCases.openHands);
-  const openHandsTools = openHands.modelCalls[0].availableTools;
+  const openHandsTools = openHands.modelCalls![0].availableTools!;
   assert.equal(openHandsTools.length, 18);
   assert.ok(openHandsTools.some(({ name }) => name === 'browser_get_state'));
 });

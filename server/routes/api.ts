@@ -1,3 +1,4 @@
+import { agentEventFromRecord } from '../../src/core/eventRecords.ts';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { join } from 'node:path';
 import { ApiError, type createRunController } from '../services/controller.ts';
@@ -96,20 +97,24 @@ export async function handleApiRequest(
     if (match[2] === 'activity' || match[2] === 'agent-activity') {
       try {
         const directory = join(runs.root, '.runs', runId);
+        const agent = match[2] === 'agent-activity';
+        const events = join(directory, 'events.jsonl');
+        const agentEvents = join(directory, 'agent-events.jsonl');
+        const hasAgentLog = await fileExists(agentEvents);
+        const path = agent
+          ? hasAgentLog
+            ? agentEvents
+            : events
+          : (await fileExists(events))
+            ? events
+            : agentEvents;
+        const page = await readEventPage(path, Number(url.searchParams.get('cursor') ?? 0));
         sendJson(
           response,
           200,
-          await readEventPage(
-            join(
-              directory,
-              match[2] === 'agent-activity'
-                ? 'agent-events.jsonl'
-                : (await fileExists(join(directory, 'events.jsonl')))
-                  ? 'events.jsonl'
-                  : 'agent-events.jsonl',
-            ),
-            Number(url.searchParams.get('cursor') ?? 0),
-          ),
+          agent && !hasAgentLog
+            ? { ...page, events: page.events.flatMap((record) => agentEventFromRecord(record) ?? []) }
+            : page,
         );
       } catch (error) {
         sendJson(response, error instanceof ApiError ? error.statusCode : 500, {

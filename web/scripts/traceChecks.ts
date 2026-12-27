@@ -20,7 +20,8 @@ export function checkTrace(name: string, count: number, duration: number, logsDi
   if (logsDir !== undefined) {
     const runId = fixture.source?.replaceAll('\\', '/').split('/').at(-2);
     assert.ok(runId && runId !== '.' && runId !== '..', `Missing run ID for ${name}`);
-    const file = join(logsDir, runId, 'agent-events.jsonl');
+    const previous = join(logsDir, runId, 'agent-events.jsonl');
+    const file = existsSync(previous) ? previous : join(logsDir, runId, 'events.jsonl');
     assert.ok(
       existsSync(file),
       `Missing original log: ${file}. Omit the directory to check bundled traces only.`,

@@ -1,20 +1,7 @@
-import { appendFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { agentLifecycle, type AgentEventRecord } from '../core/eventRecords.ts';
 import type { EventWriter } from '../core/events.ts';
 
-const lifecycleTypes: Record<string, string> = {
-  ModelRequestEvent: 'llm.request.started',
-  ModelResponseEvent: 'llm.request.finished',
-  ModelErrorEvent: 'llm.request.failed',
-  TransportRetryEvent: 'llm.transport.retry',
-};
-
-export async function writeAgentEvent(
-  outputDir: string | undefined,
-  events: EventWriter | undefined,
-  record: { eventType: string; event: Record<string, unknown> },
-) {
-  if (outputDir) await appendFile(join(outputDir, 'agent-events.jsonl'), JSON.stringify(record) + '\n');
-  const type = lifecycleTypes[record.eventType];
-  await events?.emit(type ?? 'sdk.event', type ? record.event : { record });
+export function writeAgentEvent(events: EventWriter, record: AgentEventRecord) {
+  const { type, data } = agentLifecycle(record);
+  return events.emit(type, data, record.eventType);
 }

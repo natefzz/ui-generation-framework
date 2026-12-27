@@ -26,6 +26,7 @@ export interface AgentSummary {
   iterationCount?: number;
   elapsedMs: number;
   metrics?: Record<string, unknown>;
+  appliedParameters?: Record<string, unknown>;
   error?: string;
 }
 

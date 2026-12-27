@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTimeline, describeEntry } from '../src/lib/events.js';
+import { createTimeline, describeEntry } from '../src/lib/events.ts';
 import { parseJsonl, toRunTrace } from '../src/lib/toSpans.ts';
 import { getRunOutcome } from '../src/lib/runOutcome.ts';
 
 test('live benchmark status takes precedence over an agent that finished successfully', () => {
   const trace = {
     ...toRunTrace([]),
-    backend: 'claude-code',
-    claudeResult: { isError: false },
+    backend: 'claude-code' as const,
+    claudeResult: { subtype: 'success', numTurns: 1, isError: false },
     runStatus: 'build_error',
   };
   assert.equal(getRunOutcome(trace), 'Error');

@@ -15,7 +15,8 @@ if (!existsSync(directory)) {
 }
 const files = readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
   if (!runsDir) return entry.isFile() && entry.name.endsWith('.json') ? [join(directory, entry.name)] : [];
-  const log = join(directory, entry.name, 'agent-events.jsonl');
+  const previous = join(directory, entry.name, 'agent-events.jsonl');
+  const log = existsSync(previous) ? previous : join(directory, entry.name, 'events.jsonl');
   return entry.isDirectory() && existsSync(log) ? [log] : [];
 });
 if (!files.length) {

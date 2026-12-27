@@ -1,3 +1,4 @@
+import { agentEventFromRecord } from '../../../src/core/eventRecords.ts';
 /**
  * Convert an OpenHands `agent-events.jsonl` log into a flat list of tool-call
  * spans for the horizontal timeline.
@@ -252,11 +253,8 @@ export function parseJsonl(text: string): RawLine[] {
     const t = line.trim();
     if (!t) continue;
     try {
-      const r = asRec(JSON.parse(t));
-      const event = asRec(r?.event);
-      if (r && typeof r.eventType === 'string' && event) {
-        out.push({ eventType: r.eventType, event });
-      }
+      const record = agentEventFromRecord(JSON.parse(t));
+      if (record) out.push(record);
     } catch {
       // ignore a truncated last line etc.
     }

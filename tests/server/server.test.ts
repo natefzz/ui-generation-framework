@@ -1,3 +1,4 @@
+import type { AddressInfo } from 'node:net';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
@@ -29,8 +30,8 @@ test('React deep links, raw event pages and isolated previews use the selected b
   await writeFile(join(run, 'events.jsonl'), JSON.stringify(common) + '\n');
   await writeFile(join(run, 'agent-events.jsonl'), JSON.stringify(agent) + '\n');
   const server = createWorkbenchServer(createRunController(root), dist);
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const base = `http://127.0.0.1:${server.address().port}`;
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   let previewUrl;
   try {
     for (const path of [
@@ -45,7 +46,7 @@ test('React deep links, raw event pages and isolated previews use the selected b
       assert.equal(response.status, 200);
       assert.match(await response.text(), /React entry/);
     }
-    assert.match((await fetch(base + '/assets/app.css')).headers.get('content-type'), /css/);
+    assert.match((await fetch(base + '/assets/app.css')).headers.get('content-type')!, /css/);
     assert.equal((await fetch(base + '/assets/missing.js')).status, 404);
     assert.equal((await fetch(base + '/api/missing')).status, 404);
     assert.deepEqual(await (await fetch(base + '/api/status')).json(), {
@@ -70,7 +71,7 @@ test('React deep links, raw event pages and isolated previews use the selected b
     assert.match(html, /script/);
     assert.match(await (await fetch(new URL('/second', previewUrl))).text(), /generated page/);
   } finally {
-    await new Promise((resolve) => server.close(resolve));
+    await new Promise<void>((resolve) => server.close(() => resolve()));
     await rm(root, { recursive: true, force: true });
   }
   await assert.rejects(fetch(previewUrl), 'Closing the API must close generated-site preview servers');
@@ -79,13 +80,13 @@ test('React deep links, raw event pages and isolated previews use the selected b
 test('API remains available when the independently built frontend is absent', async () => {
   const root = await mkdtemp(join(tmpdir(), 'bench-api-only-'));
   const server = createWorkbenchServer(createRunController(root), join(root, 'no-dist'));
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const base = `http://127.0.0.1:${server.address().port}`;
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   try {
     assert.deepEqual(await (await fetch(base + '/api/runs')).json(), []);
     assert.equal((await fetch(base + '/')).status, 503);
   } finally {
-    await new Promise((resolve) => server.close(resolve));
+    await new Promise<void>((resolve) => server.close(() => resolve()));
     await rm(root, { recursive: true, force: true });
   }
 });

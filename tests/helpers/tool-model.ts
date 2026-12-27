@@ -1,9 +1,10 @@
+import type { AddressInfo } from 'node:net';
 import { createServer } from 'node:http';
 
 export async function toolModel({
   content = 'export default function App(){return <h1>Agent Docker integration</h1>}\n',
 } = {}) {
-  const toolNames = [];
+  const toolNames: string[][] = [];
   let requests = 0;
   const server = createServer(async (request, response) => {
     if (request.method === 'GET') {
@@ -13,7 +14,12 @@ export async function toolModel({
     }
     let input = '';
     for await (const chunk of request) input += chunk;
-    const body = JSON.parse(input);
+    const body = JSON.parse(input) as {
+      model: string;
+      stream?: boolean;
+      tools?: { function: { name: string } }[];
+      messages?: { role: string; tool_call_id?: string }[];
+    };
     requests++;
     const names = body.tools?.map((tool) => tool.function.name) ?? [];
     toolNames.push(names);
@@ -34,7 +40,9 @@ export async function toolModel({
         type: 'function',
         function: {
           name: 'browser_navigate',
-          arguments: JSON.stringify({ url: `http://host.docker.internal:${server.address().port}/page` }),
+          arguments: JSON.stringify({
+            url: `http://host.docker.internal:${(server.address() as AddressInfo).port}/page`,
+          }),
         },
       };
     else if (!hasResult && editor)
@@ -101,7 +109,7 @@ export async function toolModel({
       );
     }
   });
-  await new Promise((resolve) => server.listen(0, '0.0.0.0', resolve));
+  await new Promise<void>((resolve) => server.listen(0, '0.0.0.0', resolve));
   return {
     server,
     toolNames,

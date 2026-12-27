@@ -1,3 +1,4 @@
+import type { AddressInfo } from 'node:net';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -12,7 +13,7 @@ test(
   async () => {
     const root = await mkdtemp(join(tmpdir(), 'agent-docker-integration-'));
     let succeeded = false;
-    const toolNames = [];
+    const toolNames: string[][] = [];
     // A real file edit emits its source more than once in a single SDK event.
     // Exercise the >64 KiB record which used to abort Harbor's readline collector.
     const content =
@@ -27,7 +28,12 @@ test(
       }
       let input = '';
       for await (const chunk of request) input += chunk;
-      const body = JSON.parse(input);
+      const body = JSON.parse(input) as {
+        model: string;
+        stream?: boolean;
+        tools?: { function: { name: string } }[];
+        messages?: { role: string; tool_call_id?: string }[];
+      };
       const names = body.tools?.map((tool) => tool.function.name) ?? [];
       toolNames.push(names);
       const hasResult = body.messages?.some(
@@ -47,7 +53,9 @@ test(
           type: 'function',
           function: {
             name: 'browser_navigate',
-            arguments: JSON.stringify({ url: `http://host.docker.internal:${server.address().port}/page` }),
+            arguments: JSON.stringify({
+              url: `http://host.docker.internal:${(server.address() as AddressInfo).port}/page`,
+            }),
           },
         };
       } else if (!hasResult && editor) {
@@ -113,12 +121,12 @@ test(
         );
       }
     });
-    await new Promise((resolve) => server.listen(0, '0.0.0.0', resolve));
+    await new Promise<void>((resolve) => server.listen(0, '0.0.0.0', resolve));
     try {
       await mkdir(join(root, 'tasks'));
       const taskPath = join(root, 'tasks/mock.json');
       await writeFile(taskPath, JSON.stringify({ id: 'mock', spec: 'Build a simple page' }));
-      for (const backend of ['openhands', 'claude-code']) {
+      for (const backend of ['openhands', 'claude-code'] as const) {
         const result = await execute({
           root,
           taskPath,
@@ -130,7 +138,7 @@ test(
             settings: {
               model: 'benchmark-mock',
               apiKey: 'agent-integration-secret',
-              url: `http://host.docker.internal:${server.address().port}/v1/chat/completions`,
+              url: `http://host.docker.internal:${(server.address() as AddressInfo).port}/v1/chat/completions`,
               timeoutMs: 30000,
               maxTokens: 2048,
             },
@@ -139,8 +147,8 @@ test(
         });
         const log = await readFile(join(result.outputDir, 'agent.log'), 'utf8').catch(() => '');
         assert.equal(result.status, 'rendered', JSON.stringify(result) + '\n' + log.slice(-6000));
-        assert.ok(result.agent.actionCount >= 1);
-        assert.ok(result.agent.iterationCount >= 1, 'Agent must report SDK iterations or CLI turns');
+        assert.ok((result.agent?.actionCount ?? 0) >= 1);
+        assert.ok((result.agent?.iterationCount ?? 0) >= 1, 'Agent must report SDK iterations or CLI turns');
         if (backend === 'openhands')
           assert.ok(
             toolNames.some((names) => names.includes('browser_navigate')),
@@ -152,9 +160,7 @@ test(
           /Agent Docker integration/,
         );
         assert.equal(await readFile(join(result.outputDir, 'workspace/src/App.jsx'), 'utf8'), content);
-        const events = (await readFile(join(result.outputDir, 'agent-events.jsonl'), 'utf8'))
-          .trim()
-          .split('\n');
+        const events = (await readFile(join(result.outputDir, 'events.jsonl'), 'utf8')).trim().split('\n');
         assert.ok(
           events.some((line) => Buffer.byteLength(line) > 65536),
           'Large tool events must survive transport intact',

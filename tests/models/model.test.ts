@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { generateWithModel } from '../../src/models/client.ts';
 import { parseModelConfig } from '../../src/models/config.ts';
 import { execute } from '../../src/core/run.ts';
-import { environment } from '../helpers/environment.mjs';
+import { environment } from '../helpers/environment.ts';
 
 test('Multiple models can share a provider, individual parameter overrides, disabled models are not executed', () => {
   const entries = parseModelConfig(
@@ -103,7 +103,7 @@ test('OpenHands can use a separate SDK model alias, API baseUrl reserved for SDK
 });
 
 test('Model adapters use provider settings to call compatible endpoints, preserves API token usage', async (context) => {
-  let received;
+  let received!: { path: string; authorization?: string; headers?: Headers; body: Record<string, unknown> };
   const usage = {
     prompt_tokens: 1200,
     completion_tokens: 300,
@@ -111,17 +111,21 @@ test('Model adapters use provider settings to call compatible endpoints, preserv
     prompt_tokens_details: { cached_tokens: 1024 },
     completion_tokens_details: { reasoning_tokens: 40 },
   };
-  context.mock.method(globalThis, 'fetch', async (url, options) => {
-    received = {
-      path: new URL(url).pathname,
-      authorization: options.headers.authorization,
-      body: JSON.parse(options.body),
-    };
-    return Response.json({
-      choices: [{ message: { content: '### FILE: index.html\n```html\n<h1>OK</h1>\n```' } }],
-      usage,
-    });
-  });
+  context.mock.method(
+    globalThis,
+    'fetch',
+    async (url: string | URL, options: RequestInit & { body: string; headers: Record<string, string> }) => {
+      received = {
+        path: new URL(url).pathname,
+        authorization: options.headers.authorization,
+        body: JSON.parse(options.body),
+      };
+      return Response.json({
+        choices: [{ message: { content: '### FILE: index.html\n```html\n<h1>OK</h1>\n```' } }],
+        usage,
+      });
+    },
+  );
   const [entry] = parseModelConfig(
     {
       providers: { local: { baseUrl: 'https://example.com/v1', apiKeyEnv: 'LOCAL_KEY' } },
@@ -140,7 +144,7 @@ test('Model adapters use provider settings to call compatible endpoints, preserv
 });
 
 test('Anthropic protocol uses /v1/messages, system includes cache_control, and records cache usage', async (context) => {
-  let received;
+  let received!: { path: string; authorization?: string; headers?: Headers; body: Record<string, unknown> };
   const sse = [
     [
       'message_start',
@@ -188,14 +192,18 @@ test('Anthropic protocol uses /v1/messages, system includes cache_control, and r
   ]
     .map(([event, data]) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
     .join('');
-  context.mock.method(globalThis, 'fetch', async (url, options) => {
-    received = {
-      path: new URL(String(url)).pathname,
-      headers: new Headers(options.headers),
-      body: JSON.parse(options.body),
-    };
-    return new Response(sse, { headers: { 'content-type': 'text/event-stream' } });
-  });
+  context.mock.method(
+    globalThis,
+    'fetch',
+    async (url: string | URL, options: RequestInit & { body: string; headers: Record<string, string> }) => {
+      received = {
+        path: new URL(String(url)).pathname,
+        headers: new Headers(options.headers),
+        body: JSON.parse(options.body),
+      };
+      return new Response(sse, { headers: { 'content-type': 'text/event-stream' } });
+    },
+  );
   const [entry] = parseModelConfig(
     {
       providers: {
@@ -224,8 +232,8 @@ test('Anthropic protocol uses /v1/messages, system includes cache_control, and r
   );
   assert.match(output.content, /<h1>OK<\/h1>/);
   assert.equal(received.path, '/v1/messages');
-  assert.equal(received.headers.get('x-api-key'), 'claude-secret');
-  assert.equal(received.headers.get('authorization'), 'Bearer ' + 'claude-secret');
+  assert.equal(received.headers!.get('x-api-key'), 'claude-secret');
+  assert.equal(received.headers!.get('authorization'), 'Bearer ' + 'claude-secret');
   assert.equal(received.body.model, '[REDACTED]');
   assert.equal(received.body.max_tokens, 32000);
   assert.deepEqual(received.body.output_config, { effort: 'medium' });
@@ -248,7 +256,7 @@ test('Model timeout errors include the configured duration', async (context) => 
   context.mock.method(
     globalThis,
     'fetch',
-    (_url, { signal }) =>
+    (_url: string | URL | Request, { signal }: { signal: AbortSignal }) =>
       new Promise((resolve, reject) => {
         const timer = setTimeout(() => resolve(Response.json({ choices: [] })), 100);
         signal.addEventListener(
@@ -281,13 +289,19 @@ test('Transport retries are disabled by default, a successful response without t
   mock.mock.mockImplementation(async () =>
     Response.json({ choices: [], usage: { prompt_tokens: 10, completion_tokens: 5 } }),
   );
-  await assert.rejects(generateWithModel([], settings), (error) => error.usage?.completion_tokens === 5);
+  await assert.rejects(
+    generateWithModel([], settings),
+    (error) =>
+      error instanceof Error &&
+      'usage' in error &&
+      (error.usage as { completion_tokens?: number })?.completion_tokens === 5,
+  );
   assert.equal(mock.mock.callCount(), 2);
 });
 
 test('Missing or invalid usage is not recorded as zero, preserves valid provider usage fields', async (context) => {
   const settings = { url: 'https://example.com/v1/chat/completions', model: 'test', timeoutMs: 1000 };
-  let usage;
+  let usage: unknown;
   context.mock.method(globalThis, 'fetch', async () =>
     Response.json({ choices: [{ message: { content: 'response' } }], usage }),
   );
@@ -369,7 +383,10 @@ test('Proxy URLs resolve per protocol and missing proxies leave other providers 
   const config = {
     providers: {
       direct: { baseUrl: 'https://direct.example', apiKeyEnv: 'TEST_KEY' },
-      chat: { baseUrlEnv: 'BENCH_TEST_CHAT_URL', apiKeyEnv: 'TEST_KEY' },
+      chat: {
+        baseUrlEnv: 'BENCH_TEST_CHAT_URL',
+        apiKeyEnv: 'TEST_KEY',
+      },
       messages: { protocol: 'anthropic', baseUrlEnv: 'BENCH_TEST_MESSAGES_URL', apiKeyEnv: 'TEST_KEY' },
     },
     models: ['direct', 'chat', 'messages'].map((provider) => ({
@@ -391,6 +408,15 @@ test('Proxy URLs resolve per protocol and missing proxies leave other providers 
   assert.equal(messages.settings.url, 'https://messages.example/v1/messages');
   assert.equal(messages.settings.baseUrl, 'https://messages.example');
   assert.throws(() => parseModelConfig(config, 'BENCH_TEST_CHAT_URL=invalid'), /HTTP/);
-  config.providers.chat.apiUrl = 'https://other.example';
-  assert.throws(() => parseModelConfig(config), /cannot be combined/);
+  assert.throws(
+    () =>
+      parseModelConfig({
+        ...config,
+        providers: {
+          ...config.providers,
+          chat: { ...config.providers.chat, apiUrl: 'https://other.example' },
+        },
+      }),
+    /cannot be combined/,
+  );
 });

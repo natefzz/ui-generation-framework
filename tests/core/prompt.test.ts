@@ -24,7 +24,7 @@ test('prompt specifies framework and build versions, and keeps the task text unc
 
 test('Both frameworks share common System rules', () => {
   const task = validateTask({ id: 'shared-rules', spec: 'Build a task page' });
-  const paragraphs = (framework) =>
+  const paragraphs = (framework: string) =>
     createMessages(task, framework)[0]
       .content.replace(`in a ${framework} project`, 'in a {framework} project')
       .split('\n\n')
@@ -36,11 +36,11 @@ test('Both frameworks share common System rules', () => {
 
 test('three backend in prompt have no unresolved placeholders, fixed templates declare exact framework versions', async () => {
   const task = validateTask({ id: 'contracts', spec: 'Build a page' });
-  for (const backend of ['direct', 'openhands', 'claude-code'])
+  for (const backend of ['direct', 'openhands', 'claude-code'] as const)
     for (const framework of ['react', 'vanilla']) {
       assert.doesNotMatch(createMessages(task, framework, backend)[0].content, /\{\{[A-Z_]+\}\}/);
       const template = JSON.parse(
-        await readFile(new URL(`../../templates/${framework}/package.json`, import.meta.url)),
+        await readFile(new URL(`../../templates/${framework}/package.json`, import.meta.url), 'utf8'),
       );
       assert.equal(template.dependencies.vite, ENVIRONMENT_VERSIONS.vite);
       if (framework === 'react') assert.equal(template.dependencies.react, ENVIRONMENT_VERSIONS.react);
