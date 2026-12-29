@@ -2,6 +2,10 @@
 
 Generate a web interface from a text prompt, then see what happened along the way. Run the same task with different settings to compare both the finished interfaces and the steps that produced them.
 
+## System architecture
+
+![System architecture showing how Workbench submits runs, how the backend calls models, and how Trace Viewer displays event logs and validated previews](docs/images/architecture.png)
+
 ## Workbench
 
 Choose a task, model, output stack, and execution mode. Select multiple options to run their combinations as a batch, and use **Concurrent trials** to control how many runs happen at once. The **Run queue** shows planned runs and their progress.
