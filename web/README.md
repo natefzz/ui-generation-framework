@@ -90,7 +90,7 @@ To compare model timing, tools, and token counts against the fixture logs, run `
 
 To inspect command highlighting for your own runs, use `bun run check:ops /path/to/runs` or set `BENCH_RUNS_DIR`. Pass `--fixtures` to ignore that variable and check bundled traces only.
 
-To create a trace, run `node --import=tsx scripts/make-fixture.ts /path/to/events.jsonl`. The importer reads adjacent `result.json` and `prompt.json` files when available and writes to `src/fixtures/`. Review the output before committing it. Previewing a generated site requires the complete run artifacts on the backend.
+From `web/`, run `node --import=tsx scripts/make-fixture.ts /path/to/events.jsonl` to create a trace fixture. The importer bundles any available `workspace/dist` output for API-free previews. Use `--dist /path/to/dist` if the build output is stored separately.
 
 ### Migrating run event logs
 

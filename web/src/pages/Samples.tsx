@@ -2,11 +2,13 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { BsLayoutSidebarInset } from 'react-icons/bs';
 import { Timeline } from '../components/Timeline';
 import { getRunOutcome } from '../lib/runOutcome';
+import type { FixtureResult } from '../lib/fixtureResult';
 import type { RunTrace } from '../lib/toSpans';
 import { readViewerState, writeViewerState } from '../lib/viewerStorage';
 
 // Every fixture in src/fixtures/ is picked up automatically.
 const modules = import.meta.glob<RunTrace>('../fixtures/*.json', { eager: true, import: 'default' });
+const results = import.meta.glob<FixtureResult>('../fixtures/results/*.json', { import: 'default' });
 
 // sample.json holds the same data as tasks-demo.json
 const HIDDEN = new Set(['sample']);
@@ -111,7 +113,13 @@ export default function Samples({ navigation }: { navigation: ReactNode }) {
         <div className='relative min-h-full'>
           {navigation}
           {current ? (
-            <Timeline key={current.name} trace={current.trace} logName={current.name} active />
+            <Timeline
+              key={current.name}
+              trace={current.trace}
+              logName={current.name}
+              active
+              fixtureResult={results[`../fixtures/results/${current.name}.json`] ?? null}
+            />
           ) : (
             <p className='p-6 text-sm text-zinc-500'>No fixtures found in src/fixtures/</p>
           )}

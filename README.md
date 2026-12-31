@@ -16,7 +16,13 @@ Choose a task, model, output stack, and execution mode. Select multiple options 
 
 Open a recorded run to follow the interaction between the model and the framework. The timeline shows model responses, tool calls, and their results.
 
+The [Field guide](https://ui-generation-framework-showcase.o8786791-07f.workers.dev/guide) explains where Trace gets its data, how it calculates timing and token statistics, and how it derives event details from run logs.
+
 ![Trace interface showing model responses and tool activity](docs/images/trace.png)
+
+A simulated replay of a generation run.
+
+![Animated Trace Viewer demo showing event playback, batched tool calls, and two balls added in the Result preview](docs/images/agent-timeline.gif)
 
 ## Getting started
 
@@ -28,7 +34,7 @@ bun install --cwd web --frozen-lockfile
 bun run dev
 ```
 
-Open [Trace](http://localhost:5173/) to explore the built-in examples, or go to [Workbench](http://localhost:5173/workbench) to set up a run.
+Open Trace at `/` to explore the built-in examples, or go to Workbench at `/workbench` to set up a run.
 
 ### Try a generation
 

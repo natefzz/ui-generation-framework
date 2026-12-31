@@ -1,8 +1,6 @@
 import { useState, type KeyboardEvent, type ReactNode } from 'react';
-import timeTrace from '../fixtures/physics-ball-sandbox__xfi4ns.json';
 import type { ModelCall } from '../lib/modelCalls';
 import type { RunTrace, Span } from '../lib/toSpans';
-import { PreviewStatus } from './ResultPreview';
 import {
   EventDetail,
   ModelRequestDetail,
@@ -12,8 +10,21 @@ import {
   ToolCallSummary,
 } from './Timeline';
 
-const requestConfig = { model: 'gpt-6.2-sol', stream: true, max_tokens: 4096 };
-const runConfig = { model: 'gpt-6.2-sol', stream: true, maxTokens: 4096, transportRetries: 2 };
+const requestConfig = {
+  model: 'openai/gpt-6.2-sol',
+  max_tokens: 32000,
+  stream: true,
+  reasoning_effort: 'medium',
+};
+const runConfig = {
+  model: 'openai/gpt-6.2-sol',
+  maxOutputTokens: 32000,
+  stream: true,
+  reasoning_effort: 'medium',
+  protocol: 'openai',
+  timeoutMs: 300000,
+  transportRetries: 2,
+};
 
 function exampleRequest(
   number: number,
@@ -47,8 +58,8 @@ const firstRequest: ModelCall = {
     { name: 'browser_get_state', description: 'Read the current browser state.' },
   ],
 };
-const secondRequest = exampleRequest(2, 2600, 3300, 1492, 90);
-const thirdRequest = exampleRequest(3, 3700, 4380, 1673, 58);
+const secondRequest = exampleRequest(2, 1800, 2450, 1492, 90);
+const thirdRequest = exampleRequest(3, 61_000, 62_000, 1673, 58);
 
 const spans: Span[] = [
   {
@@ -93,8 +104,8 @@ const spans: Span[] = [
     tool: 'terminal',
     kind: 'TerminalAction',
     args: 'cd /workspace && ls dist',
-    startedAt: 3400,
-    endedAt: 3650,
+    startedAt: 2500,
+    endedAt: 2750,
     durationMs: 250,
     thinkMs: null,
     modelCallId: secondRequest.requestId,
@@ -110,13 +121,13 @@ const spans: Span[] = [
     tool: 'browser_get_state',
     kind: 'BrowserGetStateAction',
     args: '',
-    startedAt: 4500,
-    endedAt: 4700,
-    durationMs: 200,
+    startedAt: 63_000,
+    endedAt: null,
+    durationMs: null,
     thinkMs: null,
     modelCallId: thirdRequest.requestId,
-    status: 'ok',
-    output: 'Page title: Welcome',
+    status: 'running',
+    output: '',
     reasoning: '',
     message: '',
   },
@@ -126,23 +137,94 @@ const exampleTrace: RunTrace = {
   backend: 'openhands',
   task: 'Build a welcome page.',
   startedAt: 0,
-  totalMs: 5000,
+  totalMs: 65_000,
   responses: 3,
   spans,
   modelCalls: [firstRequest, secondRequest, thirdRequest],
   tokenUsage: { inputTokens: 4405, outputTokens: 316, missingRequests: 0 },
 };
 
-const claudeShellExample: Span = {
+const summaryExample: RunTrace = {
+  ...exampleTrace,
+  runError: 'The browser check timed out.',
+  conversationErrorCode: 'tool_timeout',
+  tokenUsage: { inputTokens: 2732, outputTokens: 258, missingRequests: 1 },
+};
+
+const timingRequest = exampleRequest(1, 0, 5000, 1240, 168);
+const overlappingRequest = exampleRequest(2, 4500, 7500, 1492, 90);
+const timeExample: RunTrace = {
+  ...exampleTrace,
+  totalMs: 10_000,
+  spans: [{ ...spans[0]!, startedAt: 6000, endedAt: 10_000, durationMs: 4000 }],
+  modelCalls: [timingRequest],
+};
+
+const toolExamples = [
+  ...spans,
+  ...[
+    { tool: 'Bash', args: 'npm run build | tail -20' },
+    { tool: 'Write', args: 'src/App.jsx' },
+    { tool: 'Edit', args: 'src/App.jsx' },
+    { tool: 'Read', args: 'src/App.jsx' },
+    { tool: 'finish', args: '' },
+  ].map(({ tool, args }, index) => ({
+    ...spans[0]!,
+    id: `guide-tool-${index}`,
+    tool,
+    args,
+  })),
+];
+
+const timelineSpans: Span[] = [
+  ...spans,
+  {
+    id: 'guide-text',
+    index: 4,
+    turn: 4,
+    tool: 'text',
+    kind: '',
+    args: 'The welcome page is ready. The browser check is still pending.',
+    startedAt: 64_000,
+    endedAt: 64_000,
+    durationMs: 0,
+    thinkMs: null,
+    status: 'ok',
+    output: '',
+    reasoning: '',
+    message: 'The welcome page is ready. The browser check is still pending.',
+  },
+  {
+    id: 'guide-conversation-error',
+    index: 5,
+    turn: 4,
+    tool: 'conversation_error',
+    kind: '',
+    args: 'The browser check timed out.',
+    startedAt: 65_000,
+    endedAt: 65_000,
+    durationMs: 0,
+    thinkMs: null,
+    status: 'error',
+    output: '',
+    reasoning: '',
+    message: 'The browser check timed out.',
+  },
+];
+
+const openHandsDetailExample: Span = {
   ...spans[2]!,
+  reasoning: 'Check the build output before opening the preview.',
+  writeContent: spans[0]!.writeContent,
+};
+
+const claudeDetailExample: Span = {
+  ...openHandsDetailExample,
   id: 'guide-bash',
   tool: 'Bash',
   kind: '',
-  args: 'ls src',
-  status: 'ok',
-  output: 'App.jsx\nmain.jsx',
-  reasoning: 'Check the project’s source files.',
-  message: 'I’ll list the files in src.',
+  reasoning: 'Check whether the build has produced its output directory.',
+  message: 'I’ll check for the dist directory.',
 };
 
 function GuidePreview({ children }: { children: ReactNode }) {
@@ -152,8 +234,8 @@ function GuidePreview({ children }: { children: ReactNode }) {
 const timelineRequestId = 'guide-first-request';
 
 function TimelineExample() {
-  const [selectedId, setSelectedId] = useState(spans[0]!.id);
-  const selected = spans.find((span) => span.id === selectedId);
+  const [selectedId, setSelectedId] = useState(timelineSpans[0]!.id);
+  const selected = timelineSpans.find((span) => span.id === selectedId);
   const modelCall = exampleTrace.modelCalls?.find((call) => call.requestId === selected?.modelCallId);
   const inBatch = modelCall === firstRequest;
 
@@ -161,7 +243,7 @@ function TimelineExample() {
     if (event.target !== event.currentTarget || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown'))
       return;
     event.preventDefault();
-    const ids = [timelineRequestId, ...spans.map((span) => span.id)];
+    const ids = [timelineRequestId, ...timelineSpans.map((span) => span.id)];
     const nextIndex = ids.indexOf(selectedId) + (event.key === 'ArrowDown' ? 1 : -1);
     const next = ids[nextIndex];
     if (next) setSelectedId(next);
@@ -179,7 +261,7 @@ function TimelineExample() {
         >
           <div className='min-w-[35rem]'>
             <SequenceLane
-              spans={spans}
+              spans={timelineSpans}
               selectedId={selectedId}
               onSelect={(span) => setSelectedId(span.id)}
               firstModelCall={firstRequest}
@@ -195,7 +277,7 @@ function TimelineExample() {
               claude={false}
               modelCall={modelCall}
               sharedCall={inBatch}
-              batchStartedAt={inBatch ? spans[0]!.startedAt : undefined}
+              batchStartedAt={inBatch ? timelineSpans[0]!.startedAt : undefined}
               legacyTiming={false}
             />
           ) : (
@@ -208,32 +290,28 @@ function TimelineExample() {
 }
 
 function EventDetailExample() {
-  const [claude, setClaude] = useState(false);
   return (
     <GuidePreview>
-      <div role='group' aria-label='Framework' className='mb-2 flex flex-wrap gap-2'>
-        {(['OpenHands', 'Claude Code'] as const).map((framework) => {
-          const isClaude = framework === 'Claude Code';
-          return (
-            <button
-              key={framework}
-              type='button'
-              aria-pressed={claude === isClaude}
-              onClick={() => setClaude(isClaude)}
-              className='cursor-pointer rounded-md border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-600 hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-zinc-500 aria-pressed:border-zinc-800 aria-pressed:bg-zinc-800 aria-pressed:text-white'
-            >
-              {framework}
-            </button>
-          );
-        })}
+      <p className='mb-2 text-xs text-zinc-600'>Each example combines fields from different tool calls.</p>
+      <div className='grid auto-rows-fr gap-3 md:grid-cols-2'>
+        {[
+          { framework: 'OpenHands', span: openHandsDetailExample, claude: false },
+          { framework: 'Claude Code', span: claudeDetailExample, claude: true },
+        ].map(({ framework, span, claude }) => (
+          <div key={framework} className='grid min-w-0 grid-rows-[auto_1fr]'>
+            <h4 className='mb-2 text-xs font-semibold text-zinc-700'>{framework}</h4>
+            <EventDetail
+              span={span}
+              claude={claude}
+              modelCall={secondRequest}
+              sharedCall
+              batchStartedAt={span.startedAt}
+              legacyTiming={false}
+              showStatusVariants
+            />
+          </div>
+        ))}
       </div>
-      <EventDetail
-        span={claude ? claudeShellExample : spans[2]!}
-        claude={claude}
-        modelCall={secondRequest}
-        sharedCall={false}
-        legacyTiming={false}
-      />
     </GuidePreview>
   );
 }
@@ -241,32 +319,35 @@ function EventDetailExample() {
 const examples = {
   run: (
     <GuidePreview>
-      <RunSummary trace={exampleTrace} showResultVariants className='text-sm text-zinc-800' />
+      <RunSummary
+        trace={summaryExample}
+        showResultVariants
+        showMissingTokenVariants
+        className='text-sm text-zinc-800'
+      />
     </GuidePreview>
   ),
   time: (
     <GuidePreview>
-      <RunTimeSummary trace={timeTrace as RunTrace} />
+      <p className='mb-2 text-xs text-zinc-600'>
+        Model response time is shown without and with overlapping requests.
+      </p>
+      <RunTimeSummary trace={timeExample} comparisonModelCalls={[timingRequest, overlappingRequest]} />
     </GuidePreview>
   ),
   tools: (
     <GuidePreview>
-      <ToolCallSummary spans={spans} />
+      <ToolCallSummary spans={toolExamples} />
     </GuidePreview>
   ),
   timeline: <TimelineExample />,
   request: (
     <GuidePreview>
-      <ModelRequestDetail call={firstRequest} runConfig={runConfig} />
+      <ModelRequestDetail call={firstRequest} runConfig={runConfig} showUnavailableVariants />
     </GuidePreview>
   ),
   detail: <EventDetailExample />,
-  preview: (
-    <GuidePreview>
-      <PreviewStatus message='This run has no built preview or screenshot.' compact />
-    </GuidePreview>
-  ),
-  logs: null,
+  preview: null,
 };
 
 export type GuideSectionId = keyof typeof examples;

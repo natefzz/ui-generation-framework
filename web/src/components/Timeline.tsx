@@ -6,6 +6,7 @@ import { getRunOutcome } from '../lib/runOutcome';
 import { readViewerState, writeViewerState } from '../lib/viewerStorage';
 import { modelTimeSummary, type ModelCall, type TokenUsage } from '../lib/modelCalls';
 import { ResultPreview } from './ResultPreview';
+import type { FixtureResultLoader } from '../lib/fixtureResult';
 
 // ---------------------------------------------------------------------------
 // styling helpers (class strings are literal so Tailwind can detect them)
@@ -140,11 +141,13 @@ export function Timeline({
   logName,
   active,
   eventsOnly = false,
+  fixtureResult,
 }: {
   trace: RunTrace;
   logName: string;
   active: boolean;
   eventsOnly?: boolean;
+  fixtureResult?: FixtureResultLoader | null;
 }) {
   const [view, setView] = useState<TraceView>('Events');
   const { spans } = trace;
@@ -341,7 +344,7 @@ export function Timeline({
           hidden={view !== 'Result'}
           tabIndex={0}
         >
-          <ResultPreview trace={trace} active={active && view === 'Result'} />
+          <ResultPreview trace={trace} active={active && view === 'Result'} fixtureResult={fixtureResult} />
         </section>
       )}
     </div>
@@ -356,15 +359,26 @@ export function Timeline({
 const TIME_VALUE = 'font-medium text-zinc-900 tabular-nums';
 const TOKEN_FORMAT = new Intl.NumberFormat('en-US');
 
-function TokenCounts({ usage, inputOnly = false }: { usage?: TokenUsage; inputOnly?: boolean }) {
+function TokenCounts({
+  usage,
+  inputOnly = false,
+  showMissingVariant = false,
+}: {
+  usage?: TokenUsage;
+  inputOnly?: boolean;
+  showMissingVariant?: boolean;
+}) {
   const format = (count: number | null | undefined) => (count == null ? '—' : TOKEN_FORMAT.format(count));
+  const missingVariant = showMissingVariant && <span className='text-zinc-500'> / —</span>;
   return (
     <span className='tabular-nums'>
       Input tokens <span className={TIME_VALUE}>{format(usage?.inputTokens)}</span>
+      {missingVariant}
       {!inputOnly && (
         <>
           {' · Output tokens '}
           <span className={TIME_VALUE}>{format(usage?.outputTokens)}</span>
+          {missingVariant}
         </>
       )}
     </span>
@@ -390,11 +404,13 @@ export function RunSummary({
   trace,
   batches = computeBatches(trace.spans),
   showResultVariants = false,
+  showMissingTokenVariants = false,
   className = 'text-xs text-zinc-500',
 }: {
   trace: RunTrace;
   batches?: Map<string, Batch>;
   showResultVariants?: boolean;
+  showMissingTokenVariants?: boolean;
   className?: string;
 }) {
   const outcome = getRunOutcome(trace);
@@ -419,7 +435,7 @@ export function RunSummary({
               <>
                 <RunResultValue outcome='Success' />
                 <span className='text-zinc-400'> / </span>
-                <RunResultValue outcome='Error' />
+                <RunResultValue outcome='Error' errorCode={errorCode} />
               </>
             ) : (
               <RunResultValue outcome={outcome} errorCode={errorCode} />
@@ -436,7 +452,7 @@ export function RunSummary({
         Batches <span className='font-medium text-zinc-900'>{batchCount}</span>
       </span>
       <span className='text-zinc-300'>·</span>
-      <TokenCounts usage={trace.tokenUsage} />
+      <TokenCounts usage={trace.tokenUsage} showMissingVariant={showMissingTokenVariants} />
       {!!trace.tokenUsage?.missingRequests && (
         <span>
           · Incomplete usage for {trace.tokenUsage.missingRequests}{' '}
@@ -447,10 +463,19 @@ export function RunSummary({
   );
 }
 
-export function RunTimeSummary({ trace }: { trace: RunTrace }) {
+export function RunTimeSummary({
+  trace,
+  comparisonModelCalls,
+}: {
+  trace: RunTrace;
+  comparisonModelCalls?: ModelCall[];
+}) {
   return (
     <TimeMetrics
       modelTime={modelTimeSummary(trace)}
+      comparisonModelTime={
+        comparisonModelCalls && modelTimeSummary({ spans: trace.spans, modelCalls: comparisonModelCalls })
+      }
       tool={mergedMs(trace.spans.filter(isToolCall))}
       total={trace.totalMs}
     />
@@ -503,10 +528,12 @@ export function ToolCallSummary({ spans }: { spans: Span[] }) {
 
 function TimeMetrics({
   modelTime,
+  comparisonModelTime,
   tool,
   total,
 }: {
   modelTime: ReturnType<typeof modelTimeSummary>;
+  comparisonModelTime?: ReturnType<typeof modelTimeSummary>;
   tool: number;
   total: number;
 }) {
@@ -535,6 +562,13 @@ function TimeMetrics({
         >
           {percentage(modelTime.durationMs)}
         </span>
+        {comparisonModelTime && (
+          <>
+            <span className='text-zinc-400'>/</span>
+            <span className={TIME_VALUE}>{fmtMs(comparisonModelTime.durationMs)}</span>
+            <span className='text-zinc-400'>{percentage(comparisonModelTime.durationMs)}</span>
+          </>
+        )}
         {modelTime.legacy && <span>(legacy estimate)</span>}
       </li>
       <li
@@ -961,15 +995,18 @@ function Block({ title, body, mono }: { title: string; body: string; mono?: bool
 export function ModelRequestDetail({
   call,
   runConfig,
+  showUnavailableVariants = false,
 }: {
   call: ModelCall;
   runConfig?: ModelCall['requestConfig'];
+  showUnavailableVariants?: boolean;
 }) {
   return (
     <section className='rounded-lg border border-zinc-200 bg-white p-4'>
       <h2 className='text-sm font-medium text-zinc-900'>First request sent</h2>
       <p className='mt-2 text-xs text-zinc-500'>
         Started at <span className={TIME_VALUE}>{fmtMs(call.startedAt)}</span>
+        {showUnavailableVariants && ' / —'}
       </p>
       <ModelTokenDetail call={call} inputOnly />
       <Block
@@ -1017,6 +1054,9 @@ export function ModelRequestDetail({
             {call.availableTools ? 'No tools provided.' : 'No tool list recorded.'}
           </p>
         )}
+        {showUnavailableVariants && (
+          <p className='mt-2 text-zinc-500'>No tools provided. / No tool list recorded.</p>
+        )}
       </div>
     </section>
   );
@@ -1063,6 +1103,7 @@ export function EventDetail({
   sharedCall,
   batchStartedAt,
   legacyTiming,
+  showStatusVariants = false,
 }: {
   span: Span;
   claude: boolean;
@@ -1070,6 +1111,7 @@ export function EventDetail({
   sharedCall: boolean;
   batchStartedAt?: number;
   legacyTiming: boolean;
+  showStatusVariants?: boolean;
 }) {
   const st = toolStyle(span.tool);
   const op = classify(span.tool, span.args);
@@ -1084,8 +1126,13 @@ export function EventDetail({
               {name}
             </span>
           ))}
-        {span.kind && <span className='text-xs text-zinc-500'>{span.kind}</span>}
-        <StatusBadge status={span.status} />
+        {showStatusVariants ? (
+          <span className='inline-flex flex-wrap items-center gap-1 text-xs text-zinc-500'>
+            <StatusBadge status='running' /> / <StatusBadge status='error' /> / <StatusBadge status='ok' />
+          </span>
+        ) : (
+          <StatusBadge status={span.status} />
+        )}
         <span className='w-full text-xs text-zinc-500 tabular-nums'>
           Started at <span className={TIME_VALUE}>{fmtMs(span.startedAt)}</span>
           {' · Duration '}

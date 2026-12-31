@@ -1,13 +1,15 @@
-import { useEffect, useRef, useState, type ReactElement } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactElement } from 'react';
 import { GuideExample, type GuideSectionId } from './GuideExamples';
-import { RunResultValue } from './Timeline';
 
 const sourceDocs = {
+  claudeResult: [
+    'Claude Code result messages',
+    'https://code.claude.com/docs/en/agent-sdk/agent-loop#handle-the-result',
+  ],
   claudeMessages: [
     'Claude Code messages',
     'https://code.claude.com/docs/en/agent-sdk/agent-loop#message-types',
   ],
-  claudeLogs: ['Claude Code streaming output', 'https://code.claude.com/docs/en/headless#stream-responses'],
   claudeTools: ['Claude Code tools', 'https://code.claude.com/docs/en/tools-reference'],
   claudeBash: ['Claude Code Bash', 'https://code.claude.com/docs/en/tools-reference#bash-tool-behavior'],
   claudeToolCalls: [
@@ -19,11 +21,19 @@ const sourceDocs = {
     'https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools',
   ],
   claudeRequest: ['Claude Messages API', 'https://platform.claude.com/docs/en/api/http/messages/create'],
+  claudeCaching: [
+    'Claude prompt caching',
+    'https://platform.claude.com/docs/en/build-with-claude/prompt-caching#tracking-cache-performance',
+  ],
   claudeStreaming: [
     'Claude API streaming',
     'https://platform.claude.com/docs/en/build-with-claude/streaming',
   ],
   openHandsEvents: ['OpenHands events', 'https://docs.openhands.dev/sdk/arch/events#llm-convertible-events'],
+  claudeThinking: [
+    'Claude extended thinking',
+    'https://platform.claude.com/docs/en/build-with-claude/extended-thinking',
+  ],
   openHandsErrors: [
     'OpenHands error events',
     'https://docs.openhands.dev/sdk/arch/events#error-events-agent-vs-conversation',
@@ -37,10 +47,6 @@ const sourceDocs = {
     'OpenHands tool definitions',
     'https://docs.openhands.dev/sdk/api-reference/openhands.sdk.tool',
   ],
-  openHandsLogs: [
-    'OpenHands conversation records',
-    'https://docs.openhands.dev/sdk/arch/conversation#core-responsibilities',
-  ],
 } as const;
 
 type Field = {
@@ -50,11 +56,13 @@ type Field = {
   explanation: string | ReactElement;
 };
 
-type GuideSection = {
+type GuideTopic = {
   id: GuideSectionId;
   title: string;
   fields: Field[];
 };
+
+type GuideSection = GuideTopic | { id: 'events'; title: string; topics: GuideTopic[] };
 
 const sections: GuideSection[] = [
   {
@@ -64,39 +72,16 @@ const sections: GuideSection[] = [
       {
         label: 'Result',
         source:
-          'Claude Code `ClaudeRawEvent` with `type: "result"` → `is_error`, `subtype` · OpenHands `ConversationErrorEvent` → `code`',
+          'Workbench `result.json` → `status` · Claude Code result message → `is_error`, `subtype` · OpenHands `ConversationErrorEvent` → `code`',
+        references: ['claudeResult', 'openHandsErrors'],
         explanation: (
           <div className='space-y-1.5'>
-            <p>The outcome of the entire run as recorded by the agent framework.</p>
-            <ul className='list-disc space-y-1.5 pl-5'>
-              <li>
-                <GuideLink href='https://code.claude.com/docs/en/agent-sdk/agent-loop#handle-the-result'>
-                  Claude Code
-                </GuideLink>
-                . <GuideText text={'When `is_error` is `false`, the result is '} />
-                <RunResultValue outcome='Success' />.
-                <GuideText text={' When `is_error` is `true`, the result is '} />
-                <RunResultValue outcome='Error' />
-                <GuideText
-                  text={
-                    ', with the recorded `subtype` in parentheses if the value is other than `success`, such as `error_max_turns`.'
-                  }
-                />
-              </li>
-              <li>
-                <GuideLink href='https://docs.openhands.dev/sdk/arch/events#error-events-agent-vs-conversation'>
-                  OpenHands
-                </GuideLink>
-                . <GuideText text={'If the log contains a `ConversationErrorEvent`, the result is '} />
-                <RunResultValue outcome='Error' />
-                <GuideText
-                  text={
-                    ', with the recorded `code` in parentheses when available, such as `LLMTimeoutError`. Otherwise, the result is '
-                  }
-                />
-                <RunResultValue outcome='Success' />.
-              </li>
-            </ul>
+            <p>
+              <GuideText text='Workbench uses the recorded run status first. A `rendered` run shows Success, a pending run has no result label, and other statuses show Error.' />
+            </p>
+            <p>
+              <GuideText text='When a trace has only agent records, Claude Code uses the result message’s `is_error` flag. OpenHands shows Error for a recorded conversation error and Success otherwise. Error labels can include a recorded code or an `error_` subtype.' />
+            </p>
           </div>
         ),
       },
@@ -104,109 +89,33 @@ const sections: GuideSection[] = [
         label: 'Responses',
         source:
           'Claude Code `ClaudeRawEvent` with `type: assistant` → `message.id`, `uuid` · OpenHands `ModelResponseEvent`',
-        explanation: (
-          <div className='space-y-1.5'>
-            <p>
-              The number of model replies recorded during the run. A single reply can produce several tool
-              calls.
-            </p>
-            <ul className='list-disc space-y-1.5 pl-5'>
-              <li>
-                <GuideLink href='https://code.claude.com/docs/en/agent-sdk/agent-loop#message-types'>
-                  Claude Code
-                </GuideLink>
-                .{' '}
-                <GuideText
-                  text={
-                    'Each top-level assistant message counts once, using `message.id` or `uuid` if the ID is missing. The count excludes subagent messages marked with `parent_tool_use_id` and CLI notices marked with `message.model` set to `<synthetic>`.'
-                  }
-                />
-              </li>
-              <li>
-                <GuideLink href='https://docs.openhands.dev/sdk/api-reference/openhands.sdk.llm#class-llmresponse'>
-                  OpenHands
-                </GuideLink>
-                . <GuideText text={'Each `ModelResponseEvent` counts as one response.'} />
-              </li>
-            </ul>
-          </div>
-        ),
+        references: ['claudeMessages', 'openHandsResponses'],
+        explanation:
+          'Claude Code counts each top-level assistant message once by ID, excluding subagent messages and CLI notices. OpenHands counts each `ModelResponseEvent`.',
       },
       {
         label: 'Batches',
         source:
           'Claude Code assistant `message.id`, `tool_use.id`, and `ActionEvent.tool_call_id` · OpenHands `AgentIterationEvent.iterationNumber` or `iteration`, and `ActionEvent`',
-        explanation: (
-          <div className='space-y-1.5'>
-            <p>Counts groups of two or more tool calls issued in the same model response.</p>
-            <ul className='list-disc space-y-1.5 pl-5'>
-              <li>
-                <GuideLink href='https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls'>
-                  Claude Code
-                </GuideLink>
-                .{' '}
-                <GuideText
-                  text={
-                    'Matching `tool_use.id` to `ActionEvent.tool_call_id` links each call to the assistant message that requested it.'
-                  }
-                />
-              </li>
-              <li>
-                <GuideLink href='https://docs.openhands.dev/sdk/arch/events#llm-convertible-events'>
-                  OpenHands
-                </GuideLink>
-                .{' '}
-                <GuideText
-                  text={
-                    'Calls are grouped by the turn recorded in `AgentIterationEvent.iterationNumber` or `AgentIterationEvent.iteration`.'
-                  }
-                />
-              </li>
-            </ul>
-          </div>
-        ),
+        references: ['claudeToolCalls', 'openHandsEvents'],
+        explanation:
+          'Counts the groups shown in the event list for turns with at least two tool calls. Claude Code matches tool calls to an assistant message by tool call ID. OpenHands uses the recorded iteration number.',
       },
       {
         label: 'Input / output tokens',
-        source:
-          '`ModelResponseEvent` / `ModelErrorEvent` → `usage.prompt_tokens` / `usage.input_tokens` and `usage.completion_tokens` / `usage.output_tokens`',
+        source: '`ModelResponseEvent` / `ModelErrorEvent` → `usage`',
+        references: ['claudeCaching', 'openHandsResponses'],
         explanation: (
           <div className='space-y-1.5'>
-            <p>Input counts tokens supplied to the model. Output counts tokens generated by the model.</p>
-            <ul className='list-disc space-y-1.5 pl-5'>
-              <li>
-                <GuideLink href='https://platform.claude.com/docs/en/api/messages/create'>
-                  Claude Code
-                </GuideLink>
-                .{' '}
-                <GuideText
-                  text={
-                    'For Anthropic-format responses, the runner records `output_tokens` as `completion_tokens`. It calculates `prompt_tokens` by adding `input_tokens`, `cache_read_input_tokens`, and `cache_creation_input_tokens`. See '
-                  }
-                />
-                <GuideLink href='https://platform.claude.com/docs/en/build-with-claude/prompt-caching#tracking-cache-performance'>
-                  prompt caching
-                </GuideLink>
-                .
-              </li>
-              <li>
-                <GuideLink href='https://docs.openhands.dev/sdk/api-reference/openhands.sdk.llm#class-llmresponse'>
-                  OpenHands
-                </GuideLink>
-                .{' '}
-                <GuideText
-                  text={
-                    'The runner copies `raw_response.usage` from the SDK. The recorded `prompt_tokens` and `completion_tokens` give the input and output counts. If present, `prompt_tokens_details.cached_tokens` gives the cached portion of `prompt_tokens`.'
-                  }
-                />
-              </li>
-            </ul>
             <p>
               <GuideText
                 text={
-                  'Each total sums the reported usage across requests. The input total uses `prompt_tokens`, falling back to `input_tokens`. The output total uses `completion_tokens`, falling back to `output_tokens`. Context sent in multiple requests can count each time. A dash means no count is available. Incomplete usage indicates that one or more requests lack an input or output count.'
+                  'Input and output totals sum the reported usage across requests. The viewer prefers `prompt_tokens` and `completion_tokens`, with `input_tokens` and `output_tokens` as fallbacks. Context sent again can count again. A dash means no count is available, and Incomplete usage marks requests with missing counts.'
                 }
               />
+            </p>
+            <p>
+              <GuideText text='For Anthropic-format responses, the Claude Code runner includes cached reads and writes in `prompt_tokens`. OpenHands copies usage from the SDK response, where `prompt_tokens_details.cached_tokens`, when present, is part of `prompt_tokens`.' />
             </p>
           </div>
         ),
@@ -220,15 +129,13 @@ const sections: GuideSection[] = [
       {
         label: 'Total',
         source: 'Earliest and latest recorded `event.timestamp`',
-        explanation:
-          'Elapsed time covered by the log, including gaps between model requests and tool calls. The first and last recorded events define the measurement boundaries.',
+        explanation: 'Elapsed time covered by the log, including gaps between model requests and tool calls.',
       },
       {
         label: 'Model response time',
         source: '`ModelResponseEvent` / `ModelErrorEvent` → `elapsedMs` or request start and end timestamps',
         references: ['claudeStreaming', 'openHandsResponses'],
-        explanation:
-          'Adds the elapsed time from sending each model request to receiving its response or error. Each duration comes from `elapsedMs` or, when unavailable, from the recorded start and end timestamps.',
+        explanation: 'Sums the known durations of model requests, including those that end in errors.',
       },
       {
         label: 'Tool time',
@@ -240,24 +147,9 @@ const sections: GuideSection[] = [
       },
       {
         label: 'Time percentages',
-        source: 'Calculated model or tool duration ÷ elapsed time from recorded `timestamp` values',
-        explanation: (
-          <div className='space-y-1.5'>
-            <p>Model response time and Tool time are each divided by Total, the elapsed time of the run.</p>
-            <ul className='list-disc space-y-1.5 pl-5'>
-              <li>
-                Below 100%. Total includes time before the first request and gaps between a tool result and
-                the next request. These intervals contribute to neither duration. Missing request durations
-                also reduce the recorded share.
-              </li>
-              <li>
-                Above 100%. If a tool call overlaps a model request, that interval contributes to both
-                durations and counts once in Total. Overlapping model requests can also count the same time
-                more than once. The sum exceeds 100% when the repeated time outweighs the uncovered time.
-              </li>
-            </ul>
-          </div>
-        ),
+        source: 'Model response time or Tool time ÷ Total',
+        explanation:
+          'Gaps and missing timings can bring the combined share below 100%. Overlap between model requests, or between model and tool activity, can bring it above 100%.',
       },
     ],
   },
@@ -277,7 +169,7 @@ const sections: GuideSection[] = [
         source: 'OpenHands `ActionEvent.tool_name` · Claude Code `tool_use.name`',
         references: ['claudeTools', 'openHandsTools'],
         explanation:
-          'Shell tools are orange, file tools are blue, and browser tools are grouped under the purple `browser_*` label. Each percentage is the displayed count divided by Tool calls.',
+          '`terminal` and `Bash` are orange. `file_editor`, `Write`, `Edit`, and `Read` are blue. Browser tools are grouped under the purple `browser_*` label. Each percentage is the group’s count divided by Tool calls.',
       },
       {
         label: 'Red count in parentheses',
@@ -288,208 +180,179 @@ const sections: GuideSection[] = [
           'The number of failed calls in the group. A shell call counts as one failure even if it contains several commands.',
       },
       {
-        label: 'Operation counts',
+        label: 'Operation counts and badges',
         source:
           'OpenHands `action.command` and `tool_name` · Claude Code `tool_use.input.command` and `tool_use.name`',
         explanation:
-          'Hover over a tool group or focus it with the keyboard to see operation counts. The breakdown counts file editor operations, browser tool names, and shell commands found in the submitted input.',
-      },
-      {
-        label: 'Command badges',
-        source: 'OpenHands `action.command` · Claude Code `tool_use.input.command`',
-        explanation:
-          'Badges identify the main operations in the call. The operation counts can also include helper commands and pipeline filters.',
+          'Hover over or focus a tool group to see its breakdown by file editor operation, browser tool, or shell command. Shell counts can include helpers and pipeline filters. Event badges identify the main operations in shell and file editor calls.',
       },
     ],
   },
   {
-    id: 'timeline',
-    title: 'Events and batches',
-    fields: [
+    id: 'events',
+    title: 'Events',
+    topics: [
       {
-        label: 'First request sent',
-        source:
-          'First model request identified from `ModelRequestEvent`, `ModelResponseEvent`, or `ModelErrorEvent`',
-        explanation:
-          'Select this marker to open the initial request details. The connector to the first event shows the request duration.',
+        id: 'timeline',
+        title: 'Timeline',
+        fields: [
+          {
+            label: 'First request sent',
+            source:
+              'First model request identified from `ModelRequestEvent`, `ModelResponseEvent`, or `ModelErrorEvent`',
+            explanation:
+              'Select this marker to open the initial request details. The connector to the first event shows the request duration.',
+          },
+          {
+            label: 'Turn number and event title',
+            source:
+              'OpenHands `AgentIterationEvent.iterationNumber` or `iteration`, and `ActionEvent.tool_name` · Claude Code `message.id` and `tool_use.name`',
+            references: ['claudeMessages', 'openHandsEvents'],
+            explanation:
+              'The turn number identifies the response or iteration that produced the event. Only the first row of a batch shows that number. The title identifies the tool, text reply, or framework notice.',
+          },
+          {
+            label: 'Arguments and duration',
+            source:
+              'OpenHands `ActionEvent.action` or `MessageEvent.llm_message.content` · Claude Code `tool_use.input` or `message.content` · event `timestamp` values',
+            references: ['claudeToolCalls', 'openHandsEvents'],
+            explanation:
+              'Each row shows the relevant tool input or response text. Standalone calls show their duration on the right. To see the duration of a call in a batch, open its details.',
+          },
+          {
+            label: 'Batch of N and batch duration',
+            source:
+              'Within the batch, each `ActionEvent.timestamp` and its matching result or error `timestamp`',
+            explanation:
+              'The batch header shows the number of calls and the time they covered. Only completed calls contribute to the duration, and overlapping portions count once.',
+          },
+          {
+            label: 'Connector time and Overlap',
+            source: 'Current event `timestamp` minus the previous event’s matching result `timestamp`',
+            explanation:
+              'The connector shows the time between the end of the previous event or batch and the start of the next one. A batch ends when its last call finishes. Overlap means the next item started before the previous one ended. A dash means the previous end time is unavailable.',
+          },
+          {
+            label: 'Minute markers and selection',
+            source: 'Elapsed time from recorded `timestamp` values · selected event',
+            explanation:
+              'Minute markers show how much time has elapsed since the run began. Select a row to open its details. With the list focused, use the Up and Down arrow keys to move between rows.',
+          },
+        ],
       },
       {
-        label: 'Turn number and event title',
-        source:
-          'OpenHands `AgentIterationEvent.iterationNumber` or `iteration`, and `ActionEvent.tool_name` · Claude Code `message.id` and `tool_use.name`',
-        references: ['claudeMessages', 'openHandsEvents'],
-        explanation:
-          'The turn number identifies the response or iteration that produced the event. Only the first row of a batch shows that number. The title identifies the tool, text reply, or framework notice.',
+        id: 'request',
+        title: 'First request details',
+        fields: [
+          {
+            label: 'Started at',
+            source:
+              '`ModelRequestEvent.startedAt` or `timestamp` · recorded response or error `startedAt` as a fallback',
+            explanation:
+              'The elapsed time from the start of the run to the first model request. A dash means the request start time is unavailable.',
+          },
+          {
+            label: 'Input tokens',
+            source:
+              '`ModelResponseEvent` / `ModelErrorEvent` → `usage.prompt_tokens` or `usage.input_tokens`',
+            references: ['claudeRequest', 'openHandsResponses'],
+            explanation:
+              'The number of input tokens reported for the first model request. See events linked to that request for its output token count.',
+          },
+          {
+            label: 'Request configuration',
+            source: '`ModelRequestEvent.model` and `parameters`',
+            references: ['claudeRequest', 'openHandsConfig'],
+            explanation:
+              'The settings recorded for the first request, such as the model, streaming mode, output token limit, and reasoning effort.',
+          },
+          {
+            label: 'Run configuration',
+            source: '`result.json` → `agent.appliedParameters`',
+            explanation:
+              'Settings the runner applied to the entire run, such as the model protocol, timeout, or retry limit.',
+          },
+          {
+            label: 'Available tools',
+            source: '`SystemPromptEvent.tools[]` → `name` or `title`, `description`, and `input_schema`',
+            references: ['claudeToolDefinitions', 'openHandsTools'],
+            explanation:
+              'The tools offered to the model on the first request. Expand a tool to see its recorded description and parameter names. An empty list appears as “No tools provided.” Missing tool data appears as “No tool list recorded.”',
+          },
+        ],
       },
       {
-        label: 'Arguments and duration',
-        source:
-          'OpenHands `ActionEvent.action` or `MessageEvent.llm_message.content` · Claude Code `tool_use.input` or `message.content` · event `timestamp` values',
-        references: ['claudeToolCalls', 'openHandsEvents'],
-        explanation:
-          'Each row shows the relevant tool input or response text. Standalone calls show their duration on the right. To see the duration of a call in a batch, open its details.',
-      },
-      {
-        label: 'Batch of N and batch duration',
-        source: 'Within the batch, each `ActionEvent.timestamp` and its matching result or error `timestamp`',
-        explanation:
-          'The batch header shows the number of calls and the time they covered. Only completed calls contribute to the duration, and overlapping portions count once.',
-      },
-      {
-        label: 'Connector time and Overlap',
-        source: 'Current event `timestamp` minus the previous event’s matching result `timestamp`',
-        explanation:
-          'The connector shows the time between the end of the previous event or batch and the start of the next one. A batch ends when its last call finishes. Overlap means the next item started before the previous one ended. A dash means the previous end time is unavailable.',
-      },
-      {
-        label: 'Minute markers and selection',
-        source: 'Elapsed time from recorded `timestamp` values · selected event',
-        explanation:
-          'Minute markers show how much time has elapsed since the run began. Select a row to open its details. With the list focused, use the Up and Down arrow keys to move between rows.',
-      },
-    ],
-  },
-  {
-    id: 'request',
-    title: 'First request details',
-    fields: [
-      {
-        label: 'Started at',
-        source: '`ModelRequestEvent.startedAt` or `timestamp`',
-        explanation:
-          'The elapsed time from the start of the run to the first model request. A dash means the request start time is unavailable.',
-      },
-      {
-        label: 'Input tokens',
-        source: '`ModelResponseEvent` / `ModelErrorEvent` → `usage.prompt_tokens` or `usage.input_tokens`',
-        references: ['claudeRequest', 'openHandsResponses'],
-        explanation:
-          'The number of input tokens reported for the first model request. See events linked to that request for its output token count.',
-      },
-      {
-        label: 'Request configuration',
-        source: '`ModelRequestEvent.model` and `parameters`',
-        references: ['claudeRequest', 'openHandsConfig'],
-        explanation:
-          'The settings recorded for the first request, such as the model, streaming mode, output token limit, and reasoning effort.',
-      },
-      {
-        label: 'Run configuration',
-        source: '`result.json` → `agent.appliedParameters`',
-        explanation:
-          'Settings reported by the runner for the entire run. Request configuration records the settings of the first model request.',
-      },
-      {
-        label: 'Available tools',
-        source: '`SystemPromptEvent.tools[]` → `name` or `title`, `description`, and `input_schema`',
-        references: ['claudeToolDefinitions', 'openHandsTools'],
-        explanation:
-          'The tools offered to the model on the first request. Expand a tool to see its recorded description and parameter names. An empty list appears as “No tools provided.” Missing tool data appears as “No tool list recorded.”',
-      },
-    ],
-  },
-  {
-    id: 'detail',
-    title: 'Event details',
-    fields: [
-      {
-        label: 'Tool, kind, and status',
-        source:
-          'Claude Code `tool_use.name` and `tool_result.is_error` · OpenHands `ActionEvent.tool_name`, `action.kind`, and tool result or error records',
-        references: ['claudeToolCalls', 'openHandsErrors'],
-        explanation:
-          'The header identifies the tool and, when available, the operation and action kind. A call with no recorded result shows `running`. A failure or rejection shows `error`. Other completed calls show `ok`.',
-      },
-      {
-        label: 'Started at and Duration',
-        source:
-          'Event `timestamp` relative to the earliest recorded `timestamp` · matching result or error `timestamp` minus `ActionEvent.timestamp`',
-        explanation:
-          'Started at shows when the event began relative to the run start. Duration measures the time from the call to its result. For a completed call in a batch, the range in parentheses shows its start and end relative to the first call in that batch.',
-      },
-      {
-        label: 'Model response time and tokens',
-        source:
-          'Linked `ModelRequestEvent` and `ModelResponseEvent` / `ModelErrorEvent` → `elapsedMs`, timestamps, and `usage`',
-        references: ['claudeStreaming', 'openHandsResponses'],
-        explanation:
-          'The duration and token usage of the model request linked to the event. Multiple events can show the same request’s usage, which counts once in the run totals. Token counts appear only when the event has a linked request.',
-      },
-      {
-        label: 'Command',
-        source: 'OpenHands `action.command` · Claude Code `tool_use.input.command`',
-        references: ['claudeBash', 'openHandsTools'],
-        explanation:
-          'The submitted shell command appears in the event row. For failed shell calls, the detail panel also shows the command in its own block.',
-      },
-      {
-        label: 'Observation',
-        source: 'OpenHands `ObservationEvent` → `observation.content[].text` or the recorded `observation`',
-        explanation: (
-          <p>
-            <GuideLink href='https://docs.openhands.dev/sdk/arch/events#llm-convertible-events'>
-              OpenHands
-            </GuideLink>
-            . Shows the text or structured output returned by the tool. A terminal result can include the
-            echoed command.
-          </p>
-        ),
-      },
-      {
-        label: 'Tool result',
-        source: 'Claude Code user `message.content[]` block with `type: "tool_result"` → `content`',
-        explanation: (
-          <p>
-            <GuideLink href='https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls'>
-              Claude Code
-            </GuideLink>
-            .{' '}
-            <GuideText
-              text={
-                'Shows the content returned by the tool. The result’s `tool_use_id` links it to the original call.'
-              }
-            />
-          </p>
-        ),
-      },
-      {
-        label: 'Reasoning and Thought',
-        source:
-          'OpenHands `ActionEvent.reasoning_content` and `thought[].text` · text replies from `MessageEvent.llm_message`',
-        references: ['openHandsEvents'],
-        explanation:
-          'Reasoning contains the recorded model reasoning. Thought contains text that accompanies an action, or the text of a message or notice. Empty blocks are omitted.',
-      },
-      {
-        label: 'Thinking and Text',
-        source:
-          'Claude Code assistant `message.content[]` → `thinking`, `redacted_thinking`, and `text` blocks',
-        explanation: (
-          <div className='space-y-1.5'>
-            <p>
-              <GuideLink href='https://platform.claude.com/docs/en/build-with-claude/extended-thinking'>
-                Claude Code
-              </GuideLink>
-              . Thinking shows the recorded reasoning, and Text shows the assistant’s reply. For a response
-              with multiple tool calls, both appear on the first call.
-            </p>
-            <p>
-              <GuideText
-                text={
-                  'A signature-only notice means the log contains a `signature` without thinking text. A redacted notice corresponds to a `redacted_thinking` block. An unavailable notice means the thinking block contains neither text nor a signature.'
-                }
-              />
-            </p>
-          </div>
-        ),
-      },
-      {
-        label: 'Write content',
-        source:
-          'Claude Code `tool_use.input.content` for `Write` · OpenHands `ActionEvent.action.file_text` for `file_editor` create',
-        references: ['claudeTools', 'openHandsTools'],
-        explanation:
-          'The content submitted to a tool that creates a file. It can appear even if the write fails. For shell-based writes, the content appears in the submitted command.',
+        id: 'detail',
+        title: 'Event details',
+        fields: [
+          {
+            label: 'Tool, operation, and status',
+            source:
+              'Claude Code `tool_use.name`, `tool_use.input.command`, and `tool_result.is_error` · OpenHands `ActionEvent.tool_name`, `action.command`, and tool result or error records',
+            references: ['claudeToolCalls', 'openHandsErrors'],
+            explanation:
+              'The header identifies the tool and shows operation badges for shell and file editor calls. A call with no recorded result shows `running`. A failure or rejection shows `error`. Other completed calls show `ok`.',
+          },
+          {
+            label: 'Started at and Duration',
+            source:
+              'Event `timestamp` relative to the earliest recorded `timestamp` · matching result or error `timestamp` minus `ActionEvent.timestamp`',
+            explanation:
+              'Started at shows when the event began relative to the run start. Duration measures the time from the call to its result. For a completed call in a batch, the range in parentheses shows its start and end relative to the first call in that batch.',
+          },
+          {
+            label: 'Model response time and tokens',
+            source:
+              'Linked `ModelRequestEvent` and `ModelResponseEvent` / `ModelErrorEvent` → `elapsedMs`, timestamps, and `usage`',
+            references: ['claudeStreaming', 'openHandsResponses'],
+            explanation:
+              'The duration and token usage of the model request linked to the event. Multiple events can show the same request’s usage, which counts once in the run totals. Token counts appear only when the event has a linked request.',
+          },
+          {
+            label: 'Command',
+            source: 'OpenHands `action.command` · Claude Code `tool_use.input.command`',
+            references: ['claudeBash', 'openHandsTools'],
+            explanation:
+              'For a failed shell call, the detail panel shows the submitted command in its own block.',
+          },
+          {
+            label: 'Observation / Tool result',
+            source: 'OpenHands `ObservationEvent.observation` · Claude Code `tool_result.content`',
+            references: ['openHandsEvents', 'claudeToolCalls'],
+            explanation:
+              'Shows the output returned by the tool. OpenHands labels it Observation, and its terminal output can include the echoed command. Claude Code labels it Tool result and matches it to the call by `tool_use_id`.',
+          },
+          {
+            label: 'Reasoning / Thinking · Thought / Text',
+            source:
+              'OpenHands `ActionEvent.reasoning_content`, `thought[]`, and `MessageEvent.llm_message` · Claude Code assistant `message.content[]`',
+            references: ['openHandsEvents', 'claudeThinking'],
+            explanation: (
+              <div className='space-y-1.5'>
+                <p>
+                  OpenHands uses Reasoning for recorded reasoning and Thought for text that accompanies an
+                  action, reply, or notice. Claude Code uses Thinking and Text. For a Claude Code response
+                  with multiple tool calls, those blocks appear on the first call.
+                </p>
+                <p>
+                  <GuideText
+                    text={
+                      'Claude Code’s Thinking block can also show a notice for a signature without text, a `redacted_thinking` block, or a block with neither text nor a signature.'
+                    }
+                  />
+                </p>
+              </div>
+            ),
+          },
+          {
+            label: 'Write content',
+            source:
+              'Claude Code `tool_use.input.content` for `Write` · OpenHands `ActionEvent.action.file_text` for `file_editor` create',
+            references: ['claudeTools', 'openHandsTools'],
+            explanation:
+              'The content submitted to a tool that creates a file. It can appear even if the write fails. For shell-based writes, the content appears in the submitted command.',
+          },
+        ],
       },
     ],
   },
@@ -498,40 +361,10 @@ const sections: GuideSection[] = [
     title: 'Result preview',
     fields: [
       {
-        label: 'Live preview',
-        source: 'Original run → `workspace/dist/index.html`',
-        explanation: 'Displays the site built for the run. Select Open in new tab to view it separately.',
-      },
-      {
-        label: 'Screenshot',
-        source: 'Original run → `home-desktop.png`',
-        explanation: 'Shows the saved desktop screenshot if the run has no built site.',
-      },
-      {
-        label: 'Preview status',
-        source: '`result.json` → `runId`, or the original log’s run directory · local preview API',
+        label: 'How the preview is built',
+        source: 'Generated files → `workspace/dist/`',
         explanation:
-          'The preview is unavailable when the run cannot be found or has no built site or screenshot. If the preview request fails, select Retry to request it again.',
-      },
-    ],
-  },
-  {
-    id: 'logs',
-    title: 'Logs and source',
-    fields: [
-      {
-        label: 'Logs, model, and framework',
-        source:
-          '`events.jsonl` → first agent event timestamp · `result.json` → `taskId`, `runId`, `model`, `backend`',
-        explanation:
-          'The sidebar lists runs from newest to oldest and shows the model and framework when recorded. The status dot indicates the outcome. The browser remembers the selected log and event.',
-      },
-      {
-        label: 'Source',
-        source: 'Original run event log path',
-        references: ['claudeLogs', 'openHandsLogs'],
-        explanation:
-          'The path to the log used to build the trace. Agent entries carry the runner event type and payload, including model timing and usage.',
+          'The framework installs any required dependencies, then builds the generated files with Vite. The Result tab uses `index.html` and the assets in `workspace/dist/` to display the site.',
       },
     ],
   },
@@ -565,9 +398,129 @@ function GuideText({ text }: { text: string }) {
   );
 }
 
+function GuideTopicContent({ topic }: { topic: GuideTopic }) {
+  return (
+    <>
+      <GuideExample section={topic.id} />
+      <dl className='divide-y divide-zinc-100'>
+        {topic.fields.map((field) => (
+          <div
+            key={field.label}
+            className='grid gap-1 px-4 py-2.5 sm:grid-cols-[10rem_minmax(0,1fr)] sm:gap-4 sm:px-4'
+          >
+            <dt className='text-sm font-medium text-zinc-900'>{field.label}</dt>
+            <dd className='min-w-0 text-sm leading-relaxed text-zinc-700'>
+              <p className='mb-1 leading-relaxed wrap-anywhere text-zinc-500'>
+                <span className='mr-1.5 font-medium'>Source</span>
+                <GuideText text={field.source} />
+                {field.references?.map((reference) => {
+                  const [label, href] = sourceDocs[reference];
+                  return (
+                    <span key={reference}>
+                      {' · '}
+                      <GuideLink href={href}>{label}</GuideLink>
+                    </span>
+                  );
+                })}
+              </p>
+              {typeof field.explanation === 'string' ? (
+                <p>
+                  <GuideText text={field.explanation} />
+                </p>
+              ) : (
+                field.explanation
+              )}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </>
+  );
+}
+
+function EventsTabs({ topics }: { topics: GuideTopic[] }) {
+  const [activeId, setActiveId] = useState(topics[0].id);
+
+  useEffect(() => {
+    function selectLinkedTopic() {
+      const topic = topics.find(({ id }) => window.location.hash === `#guide-${id}`);
+      if (!topic) return;
+      setActiveId(topic.id);
+      document.getElementById('guide-events')?.scrollIntoView();
+    }
+
+    selectLinkedTopic();
+    window.addEventListener('hashchange', selectLinkedTopic);
+    return () => window.removeEventListener('hashchange', selectLinkedTopic);
+  }, [topics]);
+
+  function selectTab(id: GuideSectionId) {
+    setActiveId(id);
+    window.history.replaceState(window.history.state, '', `#guide-${id}`);
+  }
+
+  function onTabKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    const index = topics.findIndex(({ id }) => id === activeId);
+    const nextIndex =
+      event.key === 'ArrowRight'
+        ? (index + 1) % topics.length
+        : event.key === 'ArrowLeft'
+          ? (index + topics.length - 1) % topics.length
+          : event.key === 'Home'
+            ? 0
+            : event.key === 'End'
+              ? topics.length - 1
+              : null;
+    if (nextIndex === null) return;
+    event.preventDefault();
+    selectTab(topics[nextIndex].id);
+    event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')[nextIndex]?.focus();
+  }
+
+  return (
+    <>
+      <div
+        role='tablist'
+        aria-labelledby='guide-heading-events'
+        onKeyDown={onTabKeyDown}
+        className='flex flex-wrap gap-x-4 border-b border-zinc-200 px-4 sm:px-5'
+      >
+        {topics.map(({ id, title }) => (
+          <button
+            key={id}
+            id={`guide-tab-${id}`}
+            type='button'
+            role='tab'
+            aria-selected={activeId === id}
+            aria-controls={`guide-${id}`}
+            tabIndex={activeId === id ? 0 : -1}
+            onClick={() => selectTab(id)}
+            className='cursor-pointer border-b-2 border-transparent px-1 py-2.5 text-left text-sm text-zinc-600 hover:text-zinc-900 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-zinc-500 aria-selected:border-zinc-900 aria-selected:font-medium aria-selected:text-zinc-900'
+          >
+            {title}
+          </button>
+        ))}
+      </div>
+      {topics.map((topic) => (
+        <div
+          key={topic.id}
+          id={`guide-${topic.id}`}
+          role='tabpanel'
+          aria-labelledby={`guide-tab-${topic.id}`}
+          hidden={activeId !== topic.id}
+          tabIndex={0}
+          className='focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-zinc-500'
+        >
+          <GuideTopicContent topic={topic} />
+        </div>
+      ))}
+    </>
+  );
+}
+
 export function ViewerGuide() {
   const articleRef = useRef<HTMLElement>(null);
-  const [activeSection, setActiveSection] = useState<GuideSectionId>(sections[0].id);
+  const [activeSection, setActiveSection] = useState<GuideSection['id']>(sections[0].id);
 
   useEffect(() => {
     const article = articleRef.current;
@@ -651,39 +604,11 @@ export function ViewerGuide() {
                   {section.title}
                 </h2>
               </header>
-              <GuideExample section={section.id} />
-              <dl className='divide-y divide-zinc-100'>
-                {section.fields.map((field) => (
-                  <div
-                    key={field.label}
-                    className='grid gap-1 px-4 py-2.5 sm:grid-cols-[10rem_minmax(0,1fr)] sm:gap-4 sm:px-4'
-                  >
-                    <dt className='text-sm font-medium text-zinc-900'>{field.label}</dt>
-                    <dd className='min-w-0 text-sm leading-relaxed text-zinc-700'>
-                      <p className='mb-1 leading-relaxed wrap-anywhere text-zinc-500'>
-                        <span className='mr-1.5 font-medium'>Source</span>
-                        <GuideText text={field.source} />
-                        {field.references?.map((reference) => {
-                          const [label, href] = sourceDocs[reference];
-                          return (
-                            <span key={reference}>
-                              {' · '}
-                              <GuideLink href={href}>{label}</GuideLink>
-                            </span>
-                          );
-                        })}
-                      </p>
-                      {typeof field.explanation === 'string' ? (
-                        <p>
-                          <GuideText text={field.explanation} />
-                        </p>
-                      ) : (
-                        field.explanation
-                      )}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
+              {'topics' in section ? (
+                <EventsTabs topics={section.topics} />
+              ) : (
+                <GuideTopicContent topic={section} />
+              )}
             </section>
           ))}
         </div>

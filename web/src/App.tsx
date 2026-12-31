@@ -2,21 +2,25 @@ import { lazy, Suspense } from 'react';
 import { Link, useLocation } from 'wouter';
 import { LuArrowLeft, LuBookOpen, LuLayoutDashboard } from 'react-icons/lu';
 
+const showcase = import.meta.env.MODE === 'showcase' || import.meta.env.VITE_SHOWCASE === '1';
 const Samples = lazy(() => import('./pages/Samples'));
-const Workbench = lazy(() => import('./pages/Workbench').then((module) => ({ default: module.Workbench })));
+const Workbench = showcase
+  ? null
+  : lazy(() => import('./pages/Workbench').then((module) => ({ default: module.Workbench })));
 const Guide = lazy(() =>
   import('./components/ViewerGuide').then((module) => ({ default: module.ViewerGuide })),
 );
 
 export default function App() {
   const [location] = useLocation();
-  const trace = ['/', '/trace', '/samples'].includes(location);
+  const trace = location === '/' || (!showcase && ['/trace', '/samples'].includes(location));
   const guide = location === '/guide';
   const workbench =
-    location === '/workbench' ||
-    location === '/workbench/runs' ||
-    location.startsWith('/workbench/runs/') ||
-    location.startsWith('/runs/');
+    Workbench !== null &&
+    (location === '/workbench' ||
+      location === '/workbench/runs' ||
+      location.startsWith('/workbench/runs/') ||
+      location.startsWith('/runs/'));
   const navigation = (
     <nav
       className='absolute top-6 right-6 z-50 flex shrink-0 flex-wrap justify-end gap-2 max-[800px]:static max-[800px]:px-4 max-[800px]:pt-4 max-[800px]:pb-2'
@@ -31,7 +35,7 @@ export default function App() {
           Back to trace
         </Link>
       )}
-      {!workbench && (
+      {!showcase && !workbench && (
         <Link
           href='/workbench'
           className='inline-flex w-32 items-center justify-center gap-1.5 rounded-md border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 hover:border-zinc-300 hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-500'
@@ -70,7 +74,7 @@ export default function App() {
           <main className='pt-16 max-[800px]:pt-0 mx-auto max-w-[1600px]'>
             <Guide />
           </main>
-        ) : workbench ? (
+        ) : workbench && Workbench ? (
           <Workbench navigation={navigation} />
         ) : (
           <p className='p-6 pt-20'>

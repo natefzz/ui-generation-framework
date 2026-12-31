@@ -1,18 +1,21 @@
 /**
  * Build a timeline fixture from a run event log.
  *
- *   bun scripts/make-fixture.ts <path/to/events.jsonl> [name]
+ *   bun scripts/make-fixture.ts <path/to/events.jsonl> [name] [--dist <directory>]
  *
  * Writes src/fixtures/<name>.json (default name: sample).
  */
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
+import { parseArgs } from 'node:util';
 import { modelSettings } from '../src/lib/modelCalls';
 import { parseJsonl, toRunTrace, type RunTrace } from '../src/lib/toSpans.ts';
+import { createFixtureResult, writeFixtureResult } from './fixture-result.ts';
 
-const [input, nameArg] = process.argv.slice(2);
-if (!input) {
-  console.error('usage: bun scripts/make-fixture.ts <events.jsonl> [name]');
+const { positionals, values } = parseArgs({ options: { dist: { type: 'string' } }, allowPositionals: true });
+const [input, nameArg] = positionals;
+if (!input || positionals.length > 2) {
+  console.error('usage: bun scripts/make-fixture.ts <events.jsonl> [name] [--dist <directory>]');
   process.exit(1);
 }
 
@@ -61,8 +64,16 @@ const runDir = dirname(resolve(input));
 const runSuffix = (runDir.split('/').pop() ?? '').split('-').at(-1) ?? '';
 const parts = [meta?.taskId, runSuffix].filter(Boolean);
 const name = nameArg || parts.join('__') || 'sample';
+if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(name)) throw new Error(`Invalid fixture name: ${name}`);
 
 const out = resolve(import.meta.dirname, '..', 'src', 'fixtures', `${name}.json`);
+const resultOut = resolve(dirname(out), 'results', `${name}.json`);
+const dist = values.dist ? resolve(values.dist) : resolve(runDir, 'workspace', 'dist');
+const result = values.dist || existsSync(dist) ? await createFixtureResult(dist) : null;
+if (!result && existsSync(resultOut)) {
+  throw new Error(`Fixture ${name} already has a bundled result. Supply its replacement with --dist.`);
+}
+if (result) await writeFixtureResult(resultOut, result);
 mkdirSync(dirname(out), { recursive: true });
 writeFileSync(out, JSON.stringify(fixture, null, 2) + '\n');
 
@@ -74,6 +85,7 @@ const statuses = fixture.spans.reduce<Record<string, number>>((a, s) => {
 }, {});
 
 console.log(`wrote ${out}`);
+if (result) console.log(`wrote ${resultOut} (${Object.keys(result.files).length} dist files)`);
 console.log(`source: ${fixture.source}`);
 console.log(`task:   ${fixture.task.slice(0, 80)}`);
 console.log(`spans:  ${fixture.spans.length}, total ${(fixture.totalMs / 1000).toFixed(1)}s`);

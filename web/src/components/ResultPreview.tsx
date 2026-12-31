@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import type { RunTrace } from '../lib/toSpans';
 import type { Capture } from '../api/types';
+import type { FixtureResultLoader } from '../lib/fixtureResult';
 
 type Preview =
   | { kind: 'live'; url: string }
   | { kind: 'image'; url: string }
+  | { kind: 'fixture'; html: string }
   | { kind: 'unavailable' | 'error'; message: string };
 
 function previewRunId(trace: RunTrace) {
@@ -79,23 +81,29 @@ export function ResultPreview({
   active,
   routes,
   captures,
+  fixtureResult,
 }: {
   trace: RunTrace;
   active: boolean;
   routes?: string[];
   captures?: Capture[];
+  fixtureResult?: FixtureResultLoader | null;
 }) {
-  const runId = previewRunId(trace);
+  const runId = fixtureResult === undefined ? previewRunId(trace) : undefined;
   const [preview, setPreview] = useState<Preview | null>(null);
   const [route, setRoute] = useState('/');
   const [viewport, setViewport] = useState('desktop');
   const [reload, setReload] = useState(0);
 
   useEffect(() => {
-    if (!active || !runId || preview !== null) return;
+    if (!active || preview !== null) return;
     const controller = new AbortController();
     const { signal } = controller;
-    void loadPreview(runId, signal)
+    const result = fixtureResult
+      ? fixtureResult().then<Preview>(({ previewHtml }) => ({ kind: 'fixture', html: previewHtml }))
+      : runId && loadPreview(runId, signal);
+    if (!result) return;
+    void result
       .then((result) => {
         if (!signal.aborted) setPreview(result);
       })
@@ -103,15 +111,18 @@ export function ResultPreview({
         if (!signal.aborted) {
           setPreview({
             kind: 'error',
-            message:
-              'Could not load the local preview. Open Agent Viewer through its local server and try again.',
+            message: fixtureResult
+              ? 'Could not load the bundled result.'
+              : 'Could not load the local preview. Open Agent Viewer through its local server and try again.',
           });
         }
       });
     return () => controller.abort();
-  }, [active, runId, preview]);
+  }, [active, fixtureResult, runId, preview]);
 
-  if (preview?.kind === 'live' || preview?.kind === 'image') {
+  if (fixtureResult === null) return <PreviewStatus message='This fixture has no bundled result.' />;
+
+  if (preview?.kind === 'live' || preview?.kind === 'image' || preview?.kind === 'fixture') {
     const availableRoutes = [
       ...new Set(['/', ...(routes ?? []), ...(captures ?? []).map((capture) => capture.route)]),
     ];
@@ -127,20 +138,22 @@ export function ResultPreview({
       (capture) => capture.route === route && capture.viewport === viewport && capture.screenshot,
     );
     const imageUrl =
-      screenshot && runId
-        ? `/api/runs/${encodeURIComponent(runId)}/capture?path=${encodeURIComponent(route)}&viewport=${viewport}`
-        : route === '/' && viewport === 'desktop'
-          ? preview.url
-          : null;
+      preview.kind !== 'image'
+        ? null
+        : screenshot && runId
+          ? `/api/runs/${encodeURIComponent(runId)}/capture?path=${encodeURIComponent(route)}&viewport=${viewport}`
+          : route === '/' && viewport === 'desktop'
+            ? preview.url
+            : null;
     const target = liveTarget?.href ?? imageUrl;
     return (
       <div className='overflow-hidden rounded-xl border border-zinc-200 bg-white'>
-        <div className='flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 px-3 py-2 text-xs text-zinc-600'>
-          <span>{preview.kind === 'live' ? 'Live preview' : 'Screenshot'}</span>
-          <label className='flex flex-col gap-1.5 text-xs text-zinc-600'>
+        <div className='flex flex-wrap items-center gap-6 border-b border-zinc-200 px-3 py-2 text-xs text-zinc-600'>
+          <span>{preview.kind === 'image' ? 'Screenshot' : 'Live preview'}</span>
+          <label className='flex items-center gap-1.5 text-xs text-zinc-600'>
             Page{' '}
             <select
-              className='min-w-0 max-w-full rounded-md border border-zinc-300 bg-white px-2.5 py-2 text-[.8125rem] text-zinc-900'
+              className='min-w-0 max-w-full rounded-md border border-zinc-300 cursor-pointer bg-white px-2 py-0.5 text-[.8125rem] text-zinc-900'
               aria-label='Select page'
               value={route}
               onChange={(event) => setRoute(event.target.value)}
@@ -157,7 +170,7 @@ export function ResultPreview({
                 type='button'
                 aria-pressed={viewport === size}
                 onClick={() => setViewport(size)}
-                className='rounded px-2 py-1 aria-pressed:bg-zinc-100'
+                className='rounded px-2 py-1 aria-pressed:bg-zinc-100 cursor-pointer'
               >
                 {size}
               </button>
@@ -166,7 +179,7 @@ export function ResultPreview({
           <button
             type='button'
             onClick={() => setReload((value) => value + 1)}
-            className='rounded px-2 py-1 hover:bg-zinc-100'
+            className='rounded px-2 py-1 hover:bg-zinc-100 cursor-pointer'
           >
             Reload
           </button>
@@ -181,14 +194,17 @@ export function ResultPreview({
             </a>
           )}
         </div>
-        <div className='overflow-auto bg-zinc-100'>
+        <div className='overflow-auto bg-white'>
           <div className={`mx-auto w-full bg-white ${viewport === 'mobile' ? 'max-w-[390px]' : ''}`}>
-            {preview.kind === 'live' ? (
+            {preview.kind !== 'image' ? (
               <iframe
                 key={`${route}:${viewport}:${reload}`}
                 title='Generated result preview'
-                src={liveTarget!.href}
-                sandbox='allow-scripts allow-same-origin allow-forms'
+                src={liveTarget?.href}
+                srcDoc={preview.kind === 'fixture' ? preview.html : undefined}
+                sandbox={
+                  preview.kind === 'fixture' ? 'allow-scripts' : 'allow-scripts allow-same-origin allow-forms'
+                }
                 className='block w-full bg-white'
                 height={viewport === 'mobile' ? 844 : 900}
               />
@@ -211,7 +227,8 @@ export function ResultPreview({
   return (
     <PreviewStatus
       message={
-        !runId ? 'This log does not reference a run.' : (preview?.message ?? 'Loading result preview…')
+        preview?.message ??
+        (!runId && !fixtureResult ? 'This log does not reference a run.' : 'Loading result preview…')
       }
       onRetry={preview !== null ? () => setPreview(null) : undefined}
     />
